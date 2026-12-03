@@ -199,6 +199,12 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
         ' || CASE WHEN NOT grand_totals AND subtotals AND length(rows) > 0 THEN 'HAVING GROUPING(' || dq(rows[1]) || ') = 0' ELSE '' END
         -- (The rows are ordered by sort_pivot_sql)
     )"},
+    {DUCKDB_V2_MACRO_FUNCTION_TYPE_SCALAR, "column_key_sql",
+     {{"columns", NO_DEFAULT, nullptr}},
+     R"(
+        -- The SQL expression for the list of the values of the columns, as VARCHAR (NULL if there are no columns)
+        '[' || sql_concat(list_transform(dq_list(columns), lambda c: c || '::VARCHAR'), ', ') || ']'
+    )"},
     {DUCKDB_V2_MACRO_FUNCTION_TYPE_SCALAR, "pivot_column_key_sql",
      {{"columns", NO_DEFAULT, nullptr}, {"level", NO_DEFAULT, nullptr}},
      R"(
@@ -209,7 +215,7 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
         -- the columns parameter, as VARCHAR. The full list is a combination of values (as in pivot_table_column_values),
         -- a shorter list is a column subtotal, and the empty list is the column grand total. As the key keeps the values
         -- apart (and keeps NULLs), different columns never share a key, even if their names are equal (see pivot_in_sql).
-        '[' || sql_concat(list_transform(dq_list(columns), lambda c: c || '::VARCHAR'), ', ') || '][1:' || level || ']'
+        column_key_sql(columns) || '[1:' || level || ']'
     )"},
     {DUCKDB_V2_MACRO_FUNCTION_TYPE_SCALAR, "pivot_column_keys",
      {{"column_values", NO_DEFAULT, nullptr}, {"column_subtotals", FALSE_DEFAULT, nullptr}, {"column_grand_totals", FALSE_DEFAULT, nullptr}},
@@ -243,8 +249,9 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
                 '[' || array_to_string(list_transform(key, lambda x: coalesce(sq(x), 'NULL')), ', ') || ']::VARCHAR[] AS ' ||
                 dq(CASE WHEN length(key) = 0 THEN 'Grand Total'
                     -- (An empty name is not a valid identifier: name it '', as DuckDB does for an empty value)
-                    ELSE coalesce(nullif(array_to_string(list_transform(key, lambda x: coalesce(x, 'NULL')), '_')
-                        || CASE WHEN length(key) < length(columns) THEN '_Total' ELSE '' END, ''), '''''')
+                    WHEN key = [''] AND length(columns) = 1 THEN ''''''
+                    ELSE array_to_string(list_transform(key, lambda x: coalesce(x, 'NULL')), '_')
+                        || CASE WHEN length(key) < length(columns) THEN '_Total' ELSE '' END
                     END)
         ), ', ')
     )"},
@@ -298,8 +305,7 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
         -- A PIVOT needs at least one column, so if there are no keys (Ex: the filters match no rows, so column_values
         -- is empty), the same rows are returned without any pivoted-out column. That leaves nothing to show if there
         -- are neither row fields nor value names, which is an error.
-        CASE WHEN length(pivot_column_keys(column_values, column_subtotals := column_subtotals,
-                column_grand_totals := column_grand_totals)) > 0 THEN
+        CASE WHEN length(column_values) > 0 OR column_grand_totals THEN
             'PIVOT (
                 ' || source_sql || '
             )
@@ -369,8 +375,8 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
         --     with values_axis := 'rows', the first of their subtotal rows), so groups stay together,
         --     subtotal rows stay below their group, and grand total rows stay last
         --   * without subtotals there are no groups, so the detail rows are simply sorted (above any grand total rows)
-        CASE WHEN coalesce(length(sort), 0) = 0 AND length(rows) = 0 AND NOT value_names THEN pivot_sql
-        WHEN coalesce(length(sort), 0) = 0 THEN
+        CASE WHEN length(sort) = 0 AND length(rows) = 0 AND NOT value_names THEN pivot_sql
+        WHEN length(sort) = 0 THEN
             'FROM (
                 ' || pivot_sql || '
             )
@@ -425,8 +431,8 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
                 '
             FROM query_table(['||dq_concat(table_names, ', ')||'])
             SELECT DISTINCT
-                -- As VARCHAR, as in pivot_column_key_sql
-                ['||coalesce(sql_concat(list_transform(dq_list(columns), lambda i: i || '::VARCHAR'), ', '), '''1''')||'] AS column_value
+                -- As in pivot_column_key_sql
+                '||coalesce(column_key_sql(columns), '[''1'']')||' AS column_value
             '|| where_sql(filters) ||'
             '
             )
