@@ -43,8 +43,9 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
         -- We do not want to allow semicolons because we do not want to allow multiple statements to be run.
         -- This combines with the query function's boundaries of 
         -- only running a single statement and only running read queries only
-        -- to protect against unwanted execution
-        replace(my_varchar, ';', 'No semicolons are permitted here')
+        -- to protect against unwanted execution.
+        -- The expression also ends its line, so that a trailing -- comment in it cannot hide the SQL that follows.
+        replace(my_varchar, ';', 'No semicolons are permitted here') || chr(10)
     )"},
     {DUCKDB_V2_MACRO_FUNCTION_TYPE_SCALAR, "sq",
      {{"my_varchar", NO_DEFAULT, nullptr}},
@@ -66,7 +67,7 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
      R"(
         -- Join pieces of generated SQL (with identifiers and literals already quoted by dq and sq, which keep any
         -- semicolons inside the quotes). An empty list returns NULL, so callers can coalesce away entire clauses.
-        -- Raw SQL expressions from the user (filters, values, sort) are joined with nq_concat instead.
+        -- Raw SQL expressions from the user (filters, values, sort) are quoted with nq first.
         CASE WHEN length(my_list) = 0 THEN NULL
         ELSE list_reduce(my_list, lambda x, y: x || separator || y)
         END
@@ -74,13 +75,6 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
     {DUCKDB_V2_MACRO_FUNCTION_TYPE_SCALAR, "nq_concat",
      {{"my_list", NO_DEFAULT, nullptr}, {"separator", NO_DEFAULT, nullptr}},
      R"( sql_concat(nq_list(my_list), separator) )"},
-    {DUCKDB_V2_MACRO_FUNCTION_TYPE_SCALAR, "values_sql",
-     {{"values", NO_DEFAULT, nullptr}},
-     R"(
-        -- The values parameter as a comma separated list of expressions (NULL if there are none).
-        -- Each expression ends its line, so that a trailing -- comment cannot hide the expressions after it.
-        nq_concat(list_transform(values, lambda v: v || chr(10)), ', ')
-    )"},
     {DUCKDB_V2_MACRO_FUNCTION_TYPE_SCALAR, "sq_concat",
      {{"my_list", NO_DEFAULT, nullptr}, {"separator", NO_DEFAULT, nullptr}},
      R"( sql_concat(sq_list(my_list), separator) )"},
@@ -92,10 +86,10 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
      R"(
         -- The WHERE clause for the filters parameter, or an empty string if there are no filters.
         -- Each filter is wrapped in parentheses, so that a filter with OR (Ex: 'a = 1 OR b = 2') is combined correctly
-        -- with the others. The closing parenthesis goes on a new line, so that a trailing -- comment cannot hide it.
+        -- with the others (nq ends each filter's line, so that a trailing -- comment cannot hide the parenthesis).
         -- NULL and blank filters are ignored (otherwise a NULL would remove the whole WHERE clause).
-        coalesce('WHERE ' || nq_concat(list_transform(list_filter(filters, lambda f: trim(f) != ''),
-            lambda f: '(' || f || chr(10) || ')'), ' AND '), '')
+        coalesce('WHERE ' || sql_concat(list_transform(list_filter(filters, lambda f: trim(f) != ''),
+            lambda f: '(' || nq(f) || ')'), ' AND '), '')
     )"},
     {DUCKDB_V2_MACRO_FUNCTION_TYPE_SCALAR, "total_levels",
      {{"fields", NO_DEFAULT, nullptr}, {"subtotals", FALSE_DEFAULT, nullptr}, {"grand_totals", FALSE_DEFAULT, nullptr}},
@@ -186,8 +180,8 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
             -- VALUES 
             -- A separate column for each value, or with value_names, unnest so that there is a separate row for each value
             '||CASE WHEN value_names
-                THEN 'UNNEST([' || sq_concat(values, ', ') || ']) AS value_names, UNNEST([' || values_sql(values) || ']) AS values'
-                ELSE coalesce(values_sql(values), '')
+                THEN 'UNNEST([' || sq_concat(values, ', ') || ']) AS value_names, UNNEST([' || nq_concat(values, ', ') || ']) AS values'
+                ELSE coalesce(nq_concat(values, ', '), '')
                 END ||'
         
         -- FILTERS 
@@ -358,7 +352,7 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
                             CASE WHEN value_names THEN ', ' || sq(vs[1]) || ' AS value_names' ELSE '' END,
                             subtotals := subtotals, grand_totals := grand_totals,
                             column_subtotals := column_subtotals, column_grand_totals := column_grand_totals),
-                        coalesce('USING ' || values_sql(vs), ''),
+                        coalesce('USING ' || nq_concat(vs, ', '), ''),
                         rows, columns, column_values, value_names := value_names,
                         column_subtotals := column_subtotals, column_grand_totals := column_grand_totals) || '
                 )'),
@@ -401,8 +395,7 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
                 SELECT *, row_number() OVER (
                     PARTITION BY __pivot_row_level
                     ORDER BY ' || sql_concat(
-                        -- Each sort expression ends its line, so that a trailing -- comment cannot hide what follows
-                        list_transform(nq_list(coalesce(sort, [])), lambda s: s || chr(10))
+                        nq_list(sort)
                         || list_transform(rows, lambda r: dq(r) || ' ASC NULLS FIRST')
                         || CASE WHEN value_names THEN ['value_names ASC NULLS FIRST'] ELSE [] END, ', ') || '
                 ) AS __pivot_rank
