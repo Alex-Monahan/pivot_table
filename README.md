@@ -28,7 +28,8 @@ The `pivot_table` function accepts the parameters:
 * subtotals: add a subtotal row for each group of the `rows` parameter (except the innermost)
 * grand_totals: add a grand total row
 * column_values: the combinations of values of the `columns` parameter to pivot out, as a list of lists
-  (Ex: `[['2022', 'Q1'], ['2022', 'Q2']]`). Defaults to the `pivot_table_column_values` variable.
+  (Ex: `[['2022', 'Q1'], ['2022', 'Q2']]`), with one value per field of the `columns` parameter.
+  Defaults to the `pivot_table_column_values` variable.
   Pass a list or any other variable instead, for example `column_values := $my_column_values`.
 * column_subtotals: add a subtotal column for each group of the `columns` parameter (except the innermost)
 * column_grand_totals: add a grand total column
@@ -167,8 +168,9 @@ FROM pivot_table(['business_metrics'],
 
 The `Grand Total` average (166.5) is the average of all 24 rows of data, not the average of the averages above it.
 
-A data value equal to `Total` at an inner level of the `columns` parameter would share its name with a subtotal column,
-so avoid that value (or rename it) when using `column_subtotals`.
+Pivoted-out columns are named after their values joined with `_` (NULLs are named `NULL`), but they are matched by the
+values themselves, so different values never share a column. If two columns get the same name (Ex: a data value `Total`
+next to a subtotal column, or the values `a_b`, `c` and `a`, `b_c`), DuckDB names the second one with a `_1` suffix.
 
 ### Sorting
 The `sort` parameter takes a list of `ORDER BY` expressions, each optionally followed by `asc` / `desc` and

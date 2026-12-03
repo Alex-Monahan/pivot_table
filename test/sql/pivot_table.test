@@ -6686,3 +6686,84 @@ apple	NULL	4
 zzzz	1	NULL
 Äpfel	2	NULL
 Grand Total	19	44
+
+### Pivoted-out columns are kept apart by their values, not by their names
+
+# Each pivoted-out column is matched by the list of its values (or a shorter list for a subtotal, and the empty list
+# for the grand total), so values that would give the same column name never merge. Equal names get a _1 suffix.
+
+# A quarter named Total, next to the subtotal column of its year
+
+statement ok
+CREATE OR REPLACE TABLE key_data AS FROM (VALUES ('A', 2022, 'Q1', 1), ('A', 2022, 'Total', 100), ('A', 2023, 'Q1', 10), ('B', 2023, 'Q1', 1000)) v(r, yr, q, amt)
+
+# When column_values leaves the Total quarter out, it does not leak into the 2022 subtotal (which includes all 2022 data)
+
+query IIIII
+FROM pivot_table(['key_data'], ['sum(amt)'], ['r'], ['yr', 'q'], [], column_values := [['2022', 'Q1'], ['2023', 'Q1']], column_subtotals := true)
+----
+A	1	101	10	10
+B	NULL	NULL	1000	1000
+
+statement ok
+SET VARIABLE pivot_table_column_values = pivot_table_column_values(['key_data'], ['yr', 'q'], [])
+
+# With all values, the Total quarter and the subtotal are separate columns (the subtotal is named 2022_Total_1)
+
+query IIIIII
+FROM pivot_table(['key_data'], ['sum(amt)'], ['r'], ['yr', 'q'], [], column_subtotals := true)
+----
+A	1	100	101	10	10
+B	NULL	NULL	NULL	1000	1000
+
+query I
+SELECT list(column_name) AS names FROM (DESCRIBE FROM pivot_table(['key_data'], ['sum(amt)'], ['r'], ['yr', 'q'], [], column_subtotals := true))
+----
+[r, 2022_Q1, 2022_Total, 2022_Total_1, 2023_Q1, 2023_Total]
+
+# Values that contain the separator _, and a NULL next to the string NULL
+
+statement ok
+CREATE OR REPLACE TABLE separator_data AS FROM (VALUES ('a_b', 'c', 1), ('a', 'b_c', 10), (NULL, 'x', 100), ('NULL', 'x', 1000)) v(c1, c2, amt)
+
+statement ok
+SET VARIABLE pivot_table_column_values = pivot_table_column_values(['separator_data'], ['c1', 'c2'], [])
+
+# pivot_table_column_values keeps NULLs (sorted by the column names, where NULL is named NULL; a NULL follows the string NULL)
+
+query III
+SELECT x[1] IS NULL AS c1_is_null, x[1] AS c1, x[2] AS c2 FROM unnest(getvariable('pivot_table_column_values')) t(x)
+----
+false	NULL	x
+true	NULL	x
+false	a	b_c
+false	a_b	c
+
+# Each combination keeps its own column
+
+query IIII
+FROM pivot_table(['separator_data'], ['sum(amt)'], [], ['c1', 'c2'], [])
+----
+1000	100	10	1
+
+# column_values must have one value per field of the columns parameter
+
+statement ok
+SET VARIABLE pivot_table_column_values = pivot_table_column_values(['key_data'], ['yr'], [])
+
+# A variable computed for other columns
+
+statement error
+FROM pivot_table(['key_data'], ['sum(amt)'], ['r'], ['yr', 'q'], [])
+----
+pivot_table: each entry of column_values (by default the pivot_table_column_values variable) must have one value per field of the columns parameter (2)
+
+statement error
+FROM pivot_table(['key_data'], ['sum(amt)'], ['r'], ['yr', 'q'], [], column_values := [['2022', 'Q1'], ['2023']])
+----
+pivot_table: each entry of column_values (by default the pivot_table_column_values variable) must have one value per field of the columns parameter (2)
+
+statement error
+FROM pivot_table(['key_data'], ['sum(amt)'], ['r'], ['yr', 'q'], [], column_values := [['2022', 'Q1', 'x']])
+----
+pivot_table: each entry of column_values (by default the pivot_table_column_values variable) must have one value per field of the columns parameter (2)
