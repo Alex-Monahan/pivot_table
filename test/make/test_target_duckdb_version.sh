@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # Checks which DuckDB version the Makefile targets for the version variables that CI passes, and when it warns.
-# Usage (from the repository root): test/make/test_target_duckdb_version.sh
+# Usage: test/make/test_target_duckdb_version.sh
+cd "$(dirname "$0")/../.." || exit 1
 DEFAULT=v2.0.1
 failures=0
 
-# check <expected version> <warns: yes|no> [make arguments and environment assignments...]
+# check <expected version> <warns: yes|no|annotation> [environment assignments...] [make:<make argument>...]
+# "annotation" expects the warning on stderr and as a GitHub Actions annotation on stdout.
 check() {
 	local expected=$1 warns=$2
 	shift 2
@@ -15,15 +17,21 @@ check() {
 			*) env_args+=("$arg") ;;
 		esac
 	done
-	local output warning stderr_file
+	local stdout version warning stderr_file
 	stderr_file=$(mktemp)
-	output=$(env -u DUCKDB_VERSION -u DUCKDB_GIT_VERSION -u DUCKDB_TAG -u TARGET_DUCKDB_VERSION ${env_args[@]} \
-		make --no-print-directory -s print_target_duckdb_version ${make_args[@]} 2>"$stderr_file")
+	# Start from a clean environment for the variables the Makefile reads (and for make's own variables)
+	stdout=$(env -u DUCKDB_VERSION -u DUCKDB_GIT_VERSION -u DUCKDB_COMMIT -u DUCKDB_TAG -u TARGET_DUCKDB_VERSION \
+		-u GITHUB_ACTIONS -u MAKEFLAGS -u MAKELEVEL -u MFLAGS "${env_args[@]}" \
+		make --no-print-directory -s print_target_duckdb_version "${make_args[@]}" 2>"$stderr_file")
+	version=$(printf '%s\n' "$stdout" | tail -n 1)
 	warning=no
-	grep -q "which is not a release" "$stderr_file" && warning=yes
+	if grep -q "which is not a release" "$stderr_file"; then
+		warning=yes
+		printf '%s\n' "$stdout" | grep -q '^::warning title=.*which is not a release' && warning=annotation
+	fi
 	rm -f "$stderr_file"
-	if [ "$output" != "$expected" ] || [ "$warning" != "$warns" ]; then
-		echo "FAIL: $* -> $output (warning: $warning), expected $expected (warning: $warns)"
+	if [ "$version" != "$expected" ] || [ "$warning" != "$warns" ]; then
+		echo "FAIL: $* -> $version (warning: $warning), expected $expected (warning: $warns)"
 		failures=$((failures + 1))
 	fi
 }
@@ -40,10 +48,14 @@ check $DEFAULT yes DUCKDB_VERSION=v2.0.1-dev123
 check $DEFAULT yes DUCKDB_VERSION=v2.1.0-alpha
 check $DEFAULT yes DUCKDB_VERSION=v2.0
 check $DEFAULT yes DUCKDB_VERSION=2.0.2
+check $DEFAULT annotation DUCKDB_VERSION=main GITHUB_ACTIONS=true  # in GitHub Actions, also as an annotation
+check v2.0.2 no DUCKDB_VERSION=v2.0.2 GITHUB_ACTIONS=true
 check $DEFAULT no DUCKDB_TAG=v2.0.9                            # DUCKDB_TAG does not reach Docker builds, so it is ignored
 check v2.0.0 no TARGET_DUCKDB_VERSION=v2.0.0                   # an explicit target in the environment
+check $DEFAULT no TARGET_DUCKDB_VERSION=                       # an empty one is ignored
 check v2.0.2 no TARGET_DUCKDB_VERSION=v2.0.0 DUCKDB_VERSION=v2.0.2  # CI's release wins over the environment
 check v2.0.0 no make:TARGET_DUCKDB_VERSION=v2.0.0 DUCKDB_VERSION=v2.0.2  # and the command line wins over both
+check v2.0.0 no MAKEFLAGS=TARGET_DUCKDB_VERSION=v2.0.0 DUCKDB_VERSION=v2.0.2  # as in a sub-make of such a make
 
 if [ $failures -ne 0 ]; then
 	echo "$failures check(s) failed"

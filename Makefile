@@ -20,15 +20,23 @@ CAPI_VERSION=2
 # including Docker builds (DUCKDB_VERSION, and DUCKDB_GIT_VERSION, which is the pinned commit if any, else DUCKDB_VERSION):
 # target the first of them that is a release (vX.Y.Z), so that rebuilding for a new DuckDB release produces binaries
 # for that release. Otherwise (local builds, or builds of an unreleased DuckDB commit) target the default version,
-# with a warning in CI, because those binaries only load in the default version.
-TARGET_DUCKDB_VERSION ?= v2.0.1
+# with a warning in CI (also as a GitHub Actions annotation), because those binaries only load in the default version.
+# DUCKDB_TAG is deliberately not read: the extension-ci-tools do not pass it to Docker builds, so Linux builds could
+# target another version than the other platforms.
+ifeq ($(strip $(TARGET_DUCKDB_VERSION)),)
+	TARGET_DUCKDB_VERSION := v2.0.1
+endif
 duckdb_release = $(if $(filter v%,$(1)),$(if $(findstring -,$(1)),,$(if $(filter 3,$(words $(subst ., ,$(1)))),$(1))))
 CI_DUCKDB_RELEASE := $(firstword $(call duckdb_release,$(DUCKDB_VERSION)) $(call duckdb_release,$(DUCKDB_GIT_VERSION)))
 ifneq ($(CI_DUCKDB_RELEASE),)
-	TARGET_DUCKDB_VERSION=$(CI_DUCKDB_RELEASE)
+	TARGET_DUCKDB_VERSION := $(CI_DUCKDB_RELEASE)
 else ifneq ($(strip $(DUCKDB_VERSION)$(DUCKDB_GIT_VERSION)),)
-$(warning Building against DuckDB $(strip $(DUCKDB_VERSION) $(DUCKDB_GIT_VERSION)), which is not a release (vX.Y.Z): \
-	the binary targets DuckDB $(TARGET_DUCKDB_VERSION) instead, and only loads in that version)
+NOT_A_RELEASE_WARNING := Building against DuckDB $(strip $(DUCKDB_VERSION) $(DUCKDB_GIT_VERSION)), which is not a release \
+	(vX.Y.Z): the binary targets DuckDB $(TARGET_DUCKDB_VERSION) instead, and only loads in that version
+$(warning $(NOT_A_RELEASE_WARNING))
+ifeq ($(GITHUB_ACTIONS),true)
+$(info ::warning title=pivot_table targets DuckDB $(TARGET_DUCKDB_VERSION)::$(NOT_A_RELEASE_WARNING))
+endif
 endif
 
 all: configure release
