@@ -7058,3 +7058,36 @@ FROM pivot_table(['my_table'], ['sum(col4) -- a comment', 'count(*)'], ['col2'],
 ----
 0	10	10	10	10
 1	10	10	10	10
+
+### values_axis of other types
+
+# A non-text values_axis gets the same error
+
+statement error
+FROM pivot_table(['my_table'], ['count(*)'], ['col1'], [], [], values_axis := 1)
+----
+pivot_table: values_axis must be 'columns' or 'rows', not '1'
+
+statement ok
+SET VARIABLE pivot_table_column_values = pivot_table_column_values(['my_table'], ['col3'], [])
+
+# NULL with the columns parameter (where it used to give "Cannot use NULL as function argument")
+
+statement error
+FROM pivot_table(['my_table'], ['count(*)'], ['col1'], ['col3'], [], values_axis := NULL)
+----
+pivot_table: values_axis must be 'columns' or 'rows', not NULL
+
+# The values are case sensitive
+
+statement error
+FROM pivot_table(['my_table'], ['count(*)'], ['col1'], ['col3'], [], values_axis := 'Rows')
+----
+pivot_table: values_axis must be 'columns' or 'rows', not 'Rows'
+
+# pivot_table_show_sql checks it too
+
+statement error
+SELECT * FROM pivot_table_show_sql(['my_table'], ['count(*)'], ['col1'], [], [], values_axis := 'row')
+----
+pivot_table: values_axis must be 'columns' or 'rows', not 'row'

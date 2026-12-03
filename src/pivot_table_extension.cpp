@@ -494,21 +494,22 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
         -- If columns are passed in, the values axis should be handled differently, so there are 2 cases for the different values_axis parameters
         -- The result is then ordered, by the sort parameter if any (see sort_pivot_sql).
         sort_pivot_sql(
-        CASE WHEN values_axis IS NULL OR values_axis NOT IN ('columns', 'rows') THEN
-            error('pivot_table: values_axis must be ''columns'' or ''rows'', not ' || coalesce(sq(values_axis), 'NULL'))
+        -- (values_axis is read as VARCHAR, so that a value of another type gets the error below)
+        CASE WHEN values_axis::VARCHAR IS NULL OR values_axis::VARCHAR NOT IN ('columns', 'rows') THEN
+            error('pivot_table: values_axis must be ''columns'' or ''rows'', not ' || coalesce(sq(values_axis::VARCHAR), 'NULL'))
         WHEN length(columns) = 0 THEN
-            no_columns(table_names, values, rows, filters, values_axis := values_axis, subtotals := subtotals, grand_totals := grand_totals)
-        WHEN values_axis = 'columns' OR length(values) = 0 THEN
+            no_columns(table_names, values, rows, filters, values_axis := values_axis::VARCHAR, subtotals := subtotals, grand_totals := grand_totals)
+        WHEN values_axis::VARCHAR = 'columns' OR length(values) = 0 THEN
             columns_values_axis_columns(table_names, values, rows, columns, filters, values_axis := 'columns',
                 subtotals := subtotals, grand_totals := grand_totals, column_values := resolve_column_values(columns, column_values),
                 column_subtotals := column_subtotals, column_grand_totals := column_grand_totals)
-        WHEN values_axis = 'rows' THEN
+        WHEN values_axis::VARCHAR = 'rows' THEN
             columns_values_axis_rows(table_names, values, rows, columns, filters, values_axis := 'rows',
                 subtotals := subtotals, grand_totals := grand_totals, column_values := resolve_column_values(columns, column_values),
                 column_subtotals := column_subtotals, column_grand_totals := column_grand_totals)
         END,
         -- (NULL and blank sort expressions are ignored)
-        rows, list_filter(coalesce(sort, []), lambda s: trim(s) != ''), value_names := values_axis = 'rows' AND length(values) > 0)
+        rows, list_filter(coalesce(sort, []), lambda s: trim(s) != ''), value_names := values_axis::VARCHAR = 'rows' AND length(values) > 0)
     )"},
     {DUCKDB_V2_MACRO_FUNCTION_TYPE_TABLE, "pivot_table",
      {{"table_names", NO_DEFAULT, nullptr}, {"values", NO_DEFAULT, nullptr}, {"rows", NO_DEFAULT, nullptr}, {"columns", NO_DEFAULT, nullptr}, {"filters", NO_DEFAULT, nullptr}, {"values_axis", VARCHAR_DEFAULT, "columns"}, {"sort", EMPTY_LIST_DEFAULT, nullptr}, {"subtotals", FALSE_DEFAULT, nullptr}, {"grand_totals", FALSE_DEFAULT, nullptr}, {"column_values", NULL_DEFAULT, nullptr}, {"column_subtotals", FALSE_DEFAULT, nullptr}, {"column_grand_totals", FALSE_DEFAULT, nullptr}},
