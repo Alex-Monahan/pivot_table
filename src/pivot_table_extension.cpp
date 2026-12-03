@@ -379,7 +379,9 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
             ), __pivot_ranked AS (
                 SELECT *, row_number() OVER (
                     PARTITION BY __pivot_row_level
-                    ORDER BY ' || nq_concat(coalesce(sort, [])
+                    ORDER BY ' || nq_concat(
+                        -- Each sort expression ends its line, so that a trailing -- comment cannot hide what follows
+                        list_transform(coalesce(sort, []), lambda s: s || chr(10))
                         || list_transform(rows, lambda r: dq(r) || ' ASC NULLS FIRST')
                         || CASE WHEN value_names THEN ['value_names ASC NULLS FIRST'] ELSE [] END, ', ') || '
                 ) AS __pivot_rank

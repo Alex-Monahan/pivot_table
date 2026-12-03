@@ -6800,3 +6800,50 @@ query II
 FROM pivot_table(['my_table'], ['count(*)'], [], [], [], values_axis := 'rows')
 ----
 count(*)	100
+
+### Comments in sort expressions
+
+# A trailing -- comment in a sort expression does not hide the default tie-break (or the other sort expressions)
+
+statement ok
+CREATE OR REPLACE TABLE sort_data AS FROM (VALUES
+    ('East', 'Anvil',  2022, 'Web',   10),
+    ('East', 'Bolt',   2022, 'Store', 50),
+    ('East', 'Bolt',   2023, 'Web',   50),
+    ('East', 'Cog',    2023, 'Web',    5),
+    ('East', NULL,     2022, 'Store',  7),
+    ('West', 'Anvil',  2022, 'Web',   30),
+    ('West', 'Anvil',  2023, 'Store',  2),
+    ('West', 'Bolt',   2023, 'Web',    1),
+    ('West', 'Cog',    NULL, 'Web',   NULL),
+    ('North', 'Bolt',  2022, NULL,    40),
+    ('North', 'Cog',   2023, 'Store', 40),
+    (NULL,   'Anvil',  2023, 'Web',   12),
+    (NULL,   'Cog',    2022, 'Store', 10),
+    ('Zürich', 'Bolt', 2022, 'Web',    3)
+) v(region, product, yr, channel, amt)
+
+query II
+FROM pivot_table(['sort_data'], ['sum(amt)'], ['region'], [], [], sort := ['length(region) -- by length'])
+----
+East	122
+West	33
+North	80
+Zürich	3
+NULL	22
+
+query II
+FROM pivot_table(['sort_data'], ['sum(amt)'], ['region'], [], [], sort := ['length(region) -- by length', 'region desc'])
+----
+West	33
+East	122
+North	80
+Zürich	3
+NULL	22
+
+# The expression ends its line
+
+query I
+SELECT sql_string LIKE '%-- by length' || chr(10) || '%' FROM pivot_table_show_sql(['sort_data'], ['sum(amt)'], ['region'], [], [], sort := ['length(region) -- by length'])
+----
+true
