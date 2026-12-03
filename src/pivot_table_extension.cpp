@@ -20,7 +20,7 @@ DUCKDB_EXTENSION_EXTERN
 
 namespace {
 
-enum DefaultKind { NO_DEFAULT, FALSE_DEFAULT, TRUE_DEFAULT, VARCHAR_DEFAULT };
+enum DefaultKind { NO_DEFAULT, NULL_DEFAULT, FALSE_DEFAULT, TRUE_DEFAULT, VARCHAR_DEFAULT };
 
 struct MacroParameter {
 	const char *name;
@@ -213,7 +213,7 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
             END 
     )"},
     {DUCKDB_V2_MACRO_FUNCTION_TYPE_SCALAR, "columns_values_axis_columns",
-     {{"table_names", NO_DEFAULT, nullptr}, {"values", NO_DEFAULT, nullptr}, {"rows", NO_DEFAULT, nullptr}, {"columns", NO_DEFAULT, nullptr}, {"filters", NO_DEFAULT, nullptr}, {"values_axis", VARCHAR_DEFAULT, "columns"}, {"subtotals", FALSE_DEFAULT, nullptr}, {"grand_totals", FALSE_DEFAULT, nullptr}},
+     {{"table_names", NO_DEFAULT, nullptr}, {"values", NO_DEFAULT, nullptr}, {"rows", NO_DEFAULT, nullptr}, {"columns", NO_DEFAULT, nullptr}, {"filters", NO_DEFAULT, nullptr}, {"values_axis", VARCHAR_DEFAULT, "columns"}, {"subtotals", FALSE_DEFAULT, nullptr}, {"grand_totals", FALSE_DEFAULT, nullptr}, {"column_values", NULL_DEFAULT, nullptr}},
      R"( 
         -- If columns are being pivoted outward (the columns parameter is in use), and the values_axis is columns, use a PIVOT statement.
         -- The PIVOT is wrapped in a CTE so that subtotal/grand_total indicators can be renamed to friendly names (without zzz)
@@ -256,7 +256,10 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
             -- When pivoting, do not use all combinations of values in the columns parameter,
             -- only use the combinations that actually exist in the data. 
             -- This is achieved by only pivoting ON one expression (that has all columns concatenated together)
-            ON '||dq_concat(columns, ' || ''_'' || ')||' IN columns_parameter_enum
+            -- The values to pivot out must be listed explicitly. They come from column_values
+            -- (see pivot_table_column_values and resolve_column_values).
+            -- The ON expression is parenthesized so that IN is not parsed as part of it.
+            ON ('||dq_concat(columns, ' || ''_'' || ')||') IN ('||sq_concat(column_values, ', ')||')
 
             -- VALUES
             -- If values are passed in, use one or more values as summary metrics
@@ -272,7 +275,7 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
         END
     )"},
     {DUCKDB_V2_MACRO_FUNCTION_TYPE_SCALAR, "columns_values_axis_rows",
-     {{"table_names", NO_DEFAULT, nullptr}, {"values", NO_DEFAULT, nullptr}, {"rows", NO_DEFAULT, nullptr}, {"columns", NO_DEFAULT, nullptr}, {"filters", NO_DEFAULT, nullptr}, {"values_axis", VARCHAR_DEFAULT, "rows"}, {"subtotals", FALSE_DEFAULT, nullptr}, {"grand_totals", FALSE_DEFAULT, nullptr}},
+     {{"table_names", NO_DEFAULT, nullptr}, {"values", NO_DEFAULT, nullptr}, {"rows", NO_DEFAULT, nullptr}, {"columns", NO_DEFAULT, nullptr}, {"filters", NO_DEFAULT, nullptr}, {"values_axis", VARCHAR_DEFAULT, "rows"}, {"subtotals", FALSE_DEFAULT, nullptr}, {"grand_totals", FALSE_DEFAULT, nullptr}, {"column_values", NULL_DEFAULT, nullptr}},
      R"( 
         -- If columns are being pivoted outward (the columns parameter is in use), and the values_axis is rows,
         -- use one PIVOT statement per value and stack them using UNION ALL BY NAME.
@@ -321,7 +324,9 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
                         -- When pivoting, do not use all combinations of values in the columns parameter,
                         -- only use the combinations that actually exist in the data. 
                         -- This is achieved by only pivoting ON one expression (that has all columns concatenated together)
-                        ON '||dq_concat(columns, ' || ''_'' || ')||' IN columns_parameter_enum
+                        -- The values to pivot out must be listed explicitly (see resolve_column_values).
+                        -- The ON expression is parenthesized so that IN is not parsed as part of it.
+                        ON ('||dq_concat(columns, ' || ''_'' || ')||') IN ('||sq_concat(column_values, ', ')||')
                         
                         -- VALUES
                         -- Each PIVOT will use a single value metric
@@ -341,31 +346,48 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
         ELSE ''
         END
     )"},
-    {DUCKDB_V2_MACRO_FUNCTION_TYPE_TABLE, "build_my_enum",
+    {DUCKDB_V2_MACRO_FUNCTION_TYPE_SCALAR, "pivot_table_column_values",
      {{"table_names", NO_DEFAULT, nullptr}, {"columns", NO_DEFAULT, nullptr}, {"filters", NO_DEFAULT, nullptr}},
      R"(
         -- DuckDB MACROs must be a single statement, and to keep the PIVOT statement a single statement also,
-        -- we need to already know the names of the columns that are being pivoted out. 
-        -- This function is used to create an enum (in client code that uses this library)
-        -- that will contain all of those column names.
-        -- Note that this is safe to call with an empty columns list, so calling code can 
-        -- always create the ENUM, even if it is not going to be used.
-        FROM query(
+        -- we need to already know the names of the columns that are being pivoted out.
+        -- This function returns them as a sorted list, to be stored in a variable before calling pivot_table:
+        --     SET VARIABLE pivot_table_column_values = pivot_table_column_values(['my_table'], ['year'], []);
+        -- pivot_table reads that variable by default (or accepts the list directly with column_values := ...).
+        -- Note that this is safe to call with an empty columns list, so calling code can
+        -- always set the variable, even if it is not going to be used.
+        (
+            SELECT coalesce(list(column_value ORDER BY column_value), [])
+            FROM query(
+                '
+            FROM query_table(['||dq_concat(table_names, ', ')||'])
+            SELECT DISTINCT
+                -- When pivoting, do not use all combinations of values in the columns parameter,
+                -- only use the combinations that actually exist in the data.
+                -- This is achieved by only pivoting ON one expression (that has all columns concatenated together).
+                -- Therefore, we concatenate everything together here with an _ separator.
+                '||coalesce(nq_concat(list_transform(dq_list(columns), lambda i: 'coalesce(' ||i||'::varchar , ''NULL'')'), ' || ''_'' || ')||'', '1')||' AS column_value
+            '|| coalesce('WHERE 1=1 AND ' || nq_concat(filters, ' AND '), '') ||'
             '
-        FROM query_table(['||dq_concat(table_names, ', ')||']) 
-        SELECT DISTINCT
-            -- When pivoting, do not use all combinations of values in the columns parameter,
-            -- only use the combinations that actually exist in the data. 
-            -- This is achieved by only pivoting ON one expression (that has all columns concatenated together).
-            -- Therefore, we concatenate everything together here with an _ separator.
-            '||coalesce(nq_concat(list_transform(dq_list(columns), lambda i: 'coalesce(' ||i||'::varchar , ''NULL'')'), ' || ''_'' || ')||'', '1')||'
-        '|| coalesce('WHERE 1=1 AND ' || nq_concat(filters, ' AND '), '') ||'
-        ORDER BY ALL
-        '
+            )
         )
     )"},
+    {DUCKDB_V2_MACRO_FUNCTION_TYPE_SCALAR, "resolve_column_values",
+     {{"columns", NO_DEFAULT, nullptr}, {"column_values", NULL_DEFAULT, nullptr}},
+     R"(
+        -- The values to pivot out: the column_values parameter if passed, otherwise the
+        -- pivot_table_column_values variable. Only needed when the columns parameter is in use.
+        CASE WHEN length(columns) = 0 THEN []::VARCHAR[]
+        WHEN coalesce(column_values, getvariable('pivot_table_column_values')) IS NULL THEN
+            -- (The list cannot be computed inline: query() does not accept subqueries, so it is computed in a prior statement)
+            error('pivot_table: when the columns parameter is in use, the values to pivot out must be known in advance. ' ||
+                  'First run: SET VARIABLE pivot_table_column_values = pivot_table_column_values(table_names, columns, filters); ' ||
+                  'or pass a list or another variable, such as column_values := $my_values')
+        ELSE coalesce(column_values, getvariable('pivot_table_column_values'))::VARCHAR[]
+        END
+    )"},
     {DUCKDB_V2_MACRO_FUNCTION_TYPE_TABLE, "pivot_table",
-     {{"table_names", NO_DEFAULT, nullptr}, {"values", NO_DEFAULT, nullptr}, {"rows", NO_DEFAULT, nullptr}, {"columns", NO_DEFAULT, nullptr}, {"filters", NO_DEFAULT, nullptr}, {"values_axis", VARCHAR_DEFAULT, "columns"}, {"subtotals", FALSE_DEFAULT, nullptr}, {"grand_totals", FALSE_DEFAULT, nullptr}},
+     {{"table_names", NO_DEFAULT, nullptr}, {"values", NO_DEFAULT, nullptr}, {"rows", NO_DEFAULT, nullptr}, {"columns", NO_DEFAULT, nullptr}, {"filters", NO_DEFAULT, nullptr}, {"values_axis", VARCHAR_DEFAULT, "columns"}, {"subtotals", FALSE_DEFAULT, nullptr}, {"grand_totals", FALSE_DEFAULT, nullptr}, {"column_values", NULL_DEFAULT, nullptr}},
      R"( 
         -- Dynamically build up a SQL string then execute it using the query function.
         -- If the columns parameter is populated, a PIVOT statement will be executed.
@@ -379,15 +401,15 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
             CASE WHEN length(columns) = 0 THEN 
                 no_columns(table_names, values, rows, filters, values_axis := values_axis, subtotals := subtotals, grand_totals := grand_totals)
             WHEN values_axis = 'columns' OR length(values) = 0 THEN 
-                columns_values_axis_columns(table_names, values, rows, columns, filters, values_axis := 'columns', subtotals := subtotals, grand_totals := grand_totals)
+                columns_values_axis_columns(table_names, values, rows, columns, filters, values_axis := 'columns', subtotals := subtotals, grand_totals := grand_totals, column_values := resolve_column_values(columns, column_values))
             WHEN values_axis = 'rows' THEN 
-                columns_values_axis_rows(table_names, values, rows, columns, filters, values_axis := 'rows', subtotals := subtotals, grand_totals := grand_totals)
+                columns_values_axis_rows(table_names, values, rows, columns, filters, values_axis := 'rows', subtotals := subtotals, grand_totals := grand_totals, column_values := resolve_column_values(columns, column_values))
             END
         )
         SELECT * EXCLUDE (dummy_column)
     )"},
     {DUCKDB_V2_MACRO_FUNCTION_TYPE_TABLE, "pivot_table_show_sql",
-     {{"table_names", NO_DEFAULT, nullptr}, {"values", NO_DEFAULT, nullptr}, {"rows", NO_DEFAULT, nullptr}, {"columns", NO_DEFAULT, nullptr}, {"filters", NO_DEFAULT, nullptr}, {"values_axis", VARCHAR_DEFAULT, "columns"}, {"subtotals", FALSE_DEFAULT, nullptr}, {"grand_totals", FALSE_DEFAULT, nullptr}},
+     {{"table_names", NO_DEFAULT, nullptr}, {"values", NO_DEFAULT, nullptr}, {"rows", NO_DEFAULT, nullptr}, {"columns", NO_DEFAULT, nullptr}, {"filters", NO_DEFAULT, nullptr}, {"values_axis", VARCHAR_DEFAULT, "columns"}, {"subtotals", FALSE_DEFAULT, nullptr}, {"grand_totals", FALSE_DEFAULT, nullptr}, {"column_values", NULL_DEFAULT, nullptr}},
      R"( 
         -- Show the SQL that pivot_table would have executed. 
         -- Useful for debugging or understanding the inner workings of pivot_table.
@@ -395,9 +417,9 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
                 CASE WHEN length(columns) = 0 THEN 
                     no_columns(table_names, values, rows, filters, values_axis := values_axis, subtotals := subtotals, grand_totals := grand_totals)
                 WHEN values_axis = 'columns' OR length(values) = 0 THEN 
-                    columns_values_axis_columns(table_names, values, rows, columns, filters, values_axis := 'columns', subtotals := subtotals, grand_totals := grand_totals)
+                    columns_values_axis_columns(table_names, values, rows, columns, filters, values_axis := 'columns', subtotals := subtotals, grand_totals := grand_totals, column_values := resolve_column_values(columns, column_values))
                 WHEN values_axis = 'rows' THEN 
-                    columns_values_axis_rows(table_names, values, rows, columns, filters, values_axis := 'rows', subtotals := subtotals, grand_totals := grand_totals)
+                    columns_values_axis_rows(table_names, values, rows, columns, filters, values_axis := 'rows', subtotals := subtotals, grand_totals := grand_totals, column_values := resolve_column_values(columns, column_values))
                 END AS sql_string
     )"},
 };
@@ -410,12 +432,15 @@ duckdb_v2_str ToStr(const char *text) {
 	return result;
 }
 
-bool CreateDefaultValue(duckdb_v2_factory_handle factory, const MacroParameter &parameter,
-                        duckdb_v2_value_handle *out_value, duckdb_v2_error_info_handle *err) {
+bool CreateDefaultValue(duckdb_v2_factory_handle factory, duckdb_v2_logical_type_handle null_type,
+                        const MacroParameter &parameter, duckdb_v2_value_handle *out_value,
+                        duckdb_v2_error_info_handle *err) {
 	*out_value = nullptr;
 	switch (parameter.default_kind) {
 	case NO_DEFAULT:
 		return true;
+	case NULL_DEFAULT:
+		return duckdb_v2_value_create_null(factory, null_type, out_value, err) == DUCKDB_V2_ERROR_NONE;
 	case FALSE_DEFAULT:
 	case TRUE_DEFAULT:
 		return duckdb_v2_value_create_bool(factory, parameter.default_kind == TRUE_DEFAULT, out_value, err) ==
@@ -429,7 +454,8 @@ bool CreateDefaultValue(duckdb_v2_factory_handle factory, const MacroParameter &
 }
 
 bool RegisterMacro(duckdb_v2_extension_handle extension, duckdb_v2_factory_handle factory,
-                   duckdb_v2_logical_type_handle any_type, const PivotTableMacro &macro,
+                   duckdb_v2_logical_type_handle any_type, duckdb_v2_logical_type_handle null_type,
+                   const PivotTableMacro &macro,
                    duckdb_v2_error_info_handle *err) {
 	duckdb_v2_macro_function_handle function = nullptr;
 	bool success = false;
@@ -452,7 +478,7 @@ bool RegisterMacro(duckdb_v2_extension_handle extension, duckdb_v2_factory_handl
 		bool parameters_added = true;
 		for (const auto &parameter : macro.parameters) {
 			duckdb_v2_value_handle default_value;
-			if (!CreateDefaultValue(factory, parameter, &default_value, err)) {
+			if (!CreateDefaultValue(factory, null_type, parameter, &default_value, err)) {
 				parameters_added = false;
 				break;
 			}
@@ -484,14 +510,18 @@ DUCKDB_EXTENSION_ENTRYPOINT(duckdb_v2_extension_handle extension, duckdb_v2_cont
 		return;
 	}
 	duckdb_v2_logical_type_handle any_type = nullptr;
+	duckdb_v2_logical_type_handle null_type = nullptr;
+	auto null_type_text = ToStr("VARCHAR[]");
 	if (duckdb_v2_factory_create_type_from_id(factory, DUCKDB_V2_LOGICAL_TYPE_ID_ANY, nullptr, nullptr, 0, &any_type,
-	                                          err) != DUCKDB_V2_ERROR_NONE) {
-		return;
-	}
-	for (const auto &macro : PIVOT_TABLE_MACROS) {
-		if (!RegisterMacro(extension, factory, any_type, macro, err)) {
-			break;
+	                                          err) == DUCKDB_V2_ERROR_NONE &&
+	    // NULL defaults are only used for lists of values (column_values), so they are typed as VARCHAR[]
+	    duckdb_v2_factory_create_type_from_text(factory, &null_type_text, &null_type, err) == DUCKDB_V2_ERROR_NONE) {
+		for (const auto &macro : PIVOT_TABLE_MACROS) {
+			if (!RegisterMacro(extension, factory, any_type, null_type, macro, err)) {
+				break;
+			}
 		}
 	}
+	duckdb_v2_logical_type_destroy(&null_type);
 	duckdb_v2_logical_type_destroy(&any_type);
 }

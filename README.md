@@ -12,7 +12,9 @@ It does this solely through SQL macros. The extension's only native code registe
 Supporting this API means that depending on the parameters, sometimes the DuckDB `PIVOT` function is needed, and other times, a `GROUP BY` will suffice. 
 This extension will dynamically generate the required SQL (in a manner that is safe from SQL injection) and then produce the desired output.
 
-The main function is `pivot_table`, but it also relies on the creation of an enum `columns_parameter_enum` using the `build_my_enum` function.
+The main function is `pivot_table`. When the `columns` parameter is in use, the values to pivot out must be known
+before the pivot runs (DuckDB's `PIVOT` inside `query()` needs an explicit `IN` list). Compute them with
+`pivot_table_column_values` and store them in the `pivot_table_column_values` variable, which `pivot_table` reads by default.
 For a full example, please see below.
 
 The `pivot_table` function accepts the parameters:
@@ -24,6 +26,8 @@ The `pivot_table` function accepts the parameters:
 * subtotals
 * grand_totals
 * values_axis
+* column_values: the values to pivot out. Defaults to the `pivot_table_column_values` variable.
+  Pass a list or any other variable instead, for example `column_values := $my_column_values`.
 
 This extension contains many tests, so it is designed to be useful as more than an example, but it is brand new as of 2024-09-16 so please be careful in production!
 
@@ -92,11 +96,7 @@ FROM business_metrics;
 | Duck Duds            | Duck neckties | 2023 | Q4      | 8       | 1    |
 
 ```sql
-DROP TYPE IF EXISTS columns_parameter_enum;
-
-CREATE TYPE columns_parameter_enum AS ENUM (
-    FROM build_my_enum(['business_metrics'], ['year', 'quarter'], [])
-);
+SET VARIABLE pivot_table_column_values = pivot_table_column_values(['business_metrics'], ['year', 'quarter'], []);
 
 FROM pivot_table(['business_metrics'],
                  ['sum(revenue)', 'sum(cost)'],
@@ -125,7 +125,8 @@ FROM pivot_table(['business_metrics'],
 | Grand Total          | Grand Total   | sum(revenue) | 111     | 222     | 333     | 444     | 555     | 666     | 777     | 888     |
 
 
-**As a note, it may be best to wrap any use of these functions in a transaction using `BEGIN;` and `COMMIT;`, as the enum is a global object that can be edited concurrently.**
+Variables are scoped to the connection, so concurrent connections do not interfere with each other's column values.
+Remember to recompute the variable when the data or the `columns` / `filters` parameters change.
 
 ## Building
 This extension uses the DuckDB C extension API, so building it does not require building DuckDB.
