@@ -157,17 +157,12 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
             -- If using subtotals or grand_totals, detect which rows are subtotals and/or grand_totals
             -- using the GROUPING function, since in these cases GROUPING SETS are in use.
             -- Then replace what would have been a NULL with the text Grand Total or Subtotal.
-            '||CASE WHEN (subtotals OR grand_totals) AND length(rows) > 0 THEN 
-                sql_concat(list_transform(rows, lambda r: 'case when list_aggregate(['||sql_concat(
-                        list_transform(
-                            rows,
-                            lambda i: 'GROUPING('||dq(i)||')'),
-                            ', ') ||'],
-                        ''sum'') = '||length(rows)||' then ''Grand Total''
-                    when GROUPING('||dq(r)||') = 1 then ''Subtotal'' 
-                    else '||dq(r)||'::varchar 
-                    end as '||dq(r)),
-                    ', ')||', '
+            -- (Both the ROLLUP and the GROUPING SETS below only total the first row field in the grand total row.)
+            '||CASE WHEN (subtotals OR grand_totals) AND length(rows) > 0 THEN
+                sql_concat(list_transform(rows, lambda r:
+                    'CASE WHEN GROUPING(' || dq(rows[1]) || ') = 1 THEN ''Grand Total''
+                    WHEN GROUPING(' || dq(r) || ') = 1 THEN ''Subtotal''
+                    ELSE ' || dq(r) || '::VARCHAR END AS ' || dq(r)), ', ') || ', '
                 ELSE coalesce(dq_concat(rows, ', ')||',', '') 
                 END ||'
 
@@ -191,7 +186,7 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
         -- If using subtotals, use a ROLLUP 
         -- (note this will include a grand_total, which is filtered out with a HAVING clause if grand_totals=0)
         -- If using grand totals and not subtotals, use GROUPING SETS to add just a total
-        -- If no subtotals or grand totals, just GROUP BY ALL.
+        -- If no subtotals or grand totals, just group by the row fields.
         GROUP BY ' || 
             CASE WHEN subtotals AND length(rows) > 0 THEN 'ROLLUP ('|| dq_concat(rows, ', ') ||') ' 
             WHEN grand_totals AND length(rows) > 0  AND NOT subtotals THEN 'GROUPING SETS ((), ('|| dq_concat(rows, ', ') ||'))'
@@ -201,13 +196,7 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
             END ||' 
         
         -- If subtotals were requested, but not grand_totals, filter out the grand_totals row
-        ' ||CASE WHEN NOT grand_totals AND subtotals AND length(rows) > 0 THEN 'HAVING 
-        list_aggregate(['||sql_concat(
-                        list_transform(
-                            rows,
-                            lambda i: 'GROUPING('||dq(i)||')'),
-                            ', ') ||'],
-                        ''sum'') != '||length(rows) ELSE '' END
+        ' || CASE WHEN NOT grand_totals AND subtotals AND length(rows) > 0 THEN 'HAVING GROUPING(' || dq(rows[1]) || ') = 0' ELSE '' END
         -- (The rows are ordered by sort_pivot_sql)
     )"},
     {DUCKDB_V2_MACRO_FUNCTION_TYPE_SCALAR, "pivot_column_key_sql",
