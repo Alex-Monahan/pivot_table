@@ -6895,3 +6895,39 @@ query II
 FROM pivot_table(['empty_value_data'], ['sum(amt)'], [], ['c1'], [])
 ----
 1	2
+
+### Semicolons in data values and column names
+
+# Only raw SQL expressions from the user (filters, values, sort) have their semicolons replaced (see nq).
+# Quoted names and values keep theirs.
+
+statement ok
+CREATE OR REPLACE TABLE semicolon_data AS FROM (VALUES ('r1', 'a;b', 1), ('r2', 'c', 10), ('r2', 'a;b', 100)) v("row;name", "col;name", amt)
+
+statement ok
+SET VARIABLE pivot_table_column_values = pivot_table_column_values(['semicolon_data'], ['col;name'], [])
+
+# With values on columns
+
+query IIII
+FROM pivot_table(['semicolon_data'], ['sum(amt)'], ['row;name'], ['col;name'], [], column_grand_totals := true)
+----
+r1	1	NULL	1
+r2	100	10	110
+
+# With values on rows
+
+query IIIII
+FROM pivot_table(['semicolon_data'], ['sum(amt)'], ['row;name'], ['col;name'], [], values_axis := 'rows', column_grand_totals := true)
+----
+r1	sum(amt)	1	NULL	1
+r2	sum(amt)	100	10	110
+
+# Without columns, with row totals and a sort
+
+query II
+FROM pivot_table(['semicolon_data'], ['sum(amt)'], ['row;name'], [], [], grand_totals := true, sort := ['"sum(amt)" desc'])
+----
+r2	110
+r1	1
+Grand Total	111

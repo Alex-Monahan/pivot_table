@@ -61,6 +61,16 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
     {DUCKDB_V2_MACRO_FUNCTION_TYPE_SCALAR, "dq_list",
      {{"my_list", NO_DEFAULT, nullptr}},
      R"( list_transform(my_list, lambda i: dq(i)) )"},
+    {DUCKDB_V2_MACRO_FUNCTION_TYPE_SCALAR, "sql_concat",
+     {{"my_list", NO_DEFAULT, nullptr}, {"separator", NO_DEFAULT, nullptr}},
+     R"(
+        -- Join pieces of generated SQL (with identifiers and literals already quoted by dq and sq, which keep any
+        -- semicolons inside the quotes). An empty list returns NULL, so callers can coalesce away entire clauses.
+        -- Raw SQL expressions from the user (filters, values, sort) are joined with nq_concat instead.
+        CASE WHEN length(my_list) = 0 THEN NULL
+        ELSE list_reduce(my_list, lambda x, y: x || separator || y)
+        END
+    )"},
     {DUCKDB_V2_MACRO_FUNCTION_TYPE_SCALAR, "nq_concat",
      {{"my_list", NO_DEFAULT, nullptr}, {"separator", NO_DEFAULT, nullptr}},
      R"( 
@@ -114,7 +124,7 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
         -- the row fields (Ex: count(DISTINCT product)) still see the raw data at the subtotal and grand total levels.
         -- When totals are in use, all labels are VARCHAR (to hold the Subtotal and Grand Total labels).
         -- Returns NULL if there are no rows.
-        nq_concat(list_transform(rows, lambda r, i:
+        sql_concat(list_transform(rows, lambda r, i:
             CASE WHEN i <= level THEN dq(r) || CASE WHEN row_totals THEN '::VARCHAR' ELSE '' END
                 WHEN level = 0 THEN '''Grand Total'''
                 ELSE '''Subtotal'''
@@ -132,8 +142,8 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
      R"(
         -- The SELECT clause that renames the row label columns back to the names of the row fields
         'SELECT ' || coalesce(
-            nq_concat(list_transform(rows, lambda r, i: '__pivot_row_' || i || ' AS ' || dq(r)), ', ') ||
-                ', * EXCLUDE (' || nq_concat(row_label_columns(rows), ', ') || ')',
+            sql_concat(list_transform(rows, lambda r, i: '__pivot_row_' || i || ' AS ' || dq(r)), ', ') ||
+                ', * EXCLUDE (' || sql_concat(row_label_columns(rows), ', ') || ')',
             '*'
         )
     )"},
@@ -152,7 +162,7 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
             -- using the GROUPING function, since in these cases GROUPING SETS are in use.
             -- Then replace what would have been a NULL with the text Grand Total or Subtotal.
             '||CASE WHEN (subtotals OR grand_totals) AND length(rows) > 0 THEN 
-                nq_concat(list_transform(rows, lambda r: 'case when list_aggregate(['||nq_concat(
+                sql_concat(list_transform(rows, lambda r: 'case when list_aggregate(['||sql_concat(
                         list_transform(
                             rows,
                             lambda i: 'GROUPING('||dq(i)||')'),
@@ -167,7 +177,7 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
 
             -- The level of the row (the number of leading fields of the rows parameter that are not totaled), used by sort_pivot_sql
             '||CASE WHEN (subtotals OR grand_totals) AND length(rows) > 0 THEN
-                length(rows) || ' - (' || nq_concat(list_transform(rows, lambda r: 'GROUPING(' || dq(r) || ')'), ' + ') || ')'
+                length(rows) || ' - (' || sql_concat(list_transform(rows, lambda r: 'GROUPING(' || dq(r) || ')'), ' + ') || ')'
                 ELSE length(rows)::VARCHAR
                 END ||' AS __pivot_row_level,
             
@@ -198,7 +208,7 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
         
         -- If subtotals were requested, but not grand_totals, filter out the grand_totals row
         ' ||CASE WHEN NOT grand_totals AND subtotals AND length(rows) > 0 THEN 'HAVING 
-        list_aggregate(['||nq_concat(
+        list_aggregate(['||sql_concat(
                         list_transform(
                             rows,
                             lambda i: 'GROUPING('||dq(i)||')'),
@@ -216,7 +226,7 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
         -- the columns parameter, as VARCHAR. The full list is a combination of values (as in pivot_table_column_values),
         -- a shorter list is a column subtotal, and the empty list is the column grand total. As the key keeps the values
         -- apart (and keeps NULLs), different columns never share a key, even if their names are equal (see pivot_in_sql).
-        '[' || nq_concat(list_transform(dq_list(columns), lambda c: c || '::VARCHAR'), ', ') || '][1:' || level || ']'
+        '[' || sql_concat(list_transform(dq_list(columns), lambda c: c || '::VARCHAR'), ', ') || '][1:' || level || ']'
     )"},
     {DUCKDB_V2_MACRO_FUNCTION_TYPE_SCALAR, "pivot_column_keys",
      {{"column_values", NO_DEFAULT, nullptr}, {"column_subtotals", FALSE_DEFAULT, nullptr}, {"column_grand_totals", FALSE_DEFAULT, nullptr}},
@@ -271,7 +281,7 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
         --     (see pivot_column_key_sql), is that of the column subtotal or grand total column
         -- The row level is kept as __pivot_row_level (used by sort_pivot_sql).
         -- The raw columns are left untouched, so the values parameter always aggregates the raw data.
-        nq_concat(
+        sql_concat(
             flatten(list_transform(
                 total_levels(rows, subtotals := subtotals, grand_totals := grand_totals),
                 lambda row_level: list_transform(
@@ -315,7 +325,7 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
             '|| coalesce('USING '||nq_concat(values, ', '), '')||'
 
             -- ROWS
-            GROUP BY dummy_column' || coalesce(', ' || nq_concat(row_label_columns(rows), ', '), '') || ', __pivot_row_level
+            GROUP BY dummy_column' || coalesce(', ' || sql_concat(row_label_columns(rows), ', '), '') || ', __pivot_row_level
         )
         ' || row_labels_select(rows) || '
         FROM raw_pivot'
@@ -327,7 +337,7 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
         -- use one PIVOT statement per value and stack them using UNION ALL BY NAME.
         -- The stack of PIVOTs is wrapped in a CTE so that the row label columns can be renamed to the names of the row fields.
         'WITH raw_pivot AS ( '||
-            nq_concat(
+            sql_concat(
                 -- For each value, use a PIVOT statement, then stack each value together with UNION ALL BY NAME
                 list_transform(values, lambda i:
                     '
@@ -347,7 +357,7 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
                         USING '|| nq(i) ||'
 
                         -- ROWS
-                        GROUP BY dummy_column' || coalesce(', ' || nq_concat(row_label_columns(rows), ', '), '') || ', __pivot_row_level, value_names
+                        GROUP BY dummy_column' || coalesce(', ' || sql_concat(row_label_columns(rows), ', '), '') || ', __pivot_row_level, value_names
                     )
                     '
                 ),
@@ -380,9 +390,9 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
             ), __pivot_ranked AS (
                 SELECT *, row_number() OVER (
                     PARTITION BY __pivot_row_level
-                    ORDER BY ' || nq_concat(
+                    ORDER BY ' || sql_concat(
                         -- Each sort expression ends its line, so that a trailing -- comment cannot hide what follows
-                        list_transform(coalesce(sort, []), lambda s: s || chr(10))
+                        list_transform(nq_list(coalesce(sort, [])), lambda s: s || chr(10))
                         || list_transform(rows, lambda r: dq(r) || ' ASC NULLS FIRST')
                         || CASE WHEN value_names THEN ['value_names ASC NULLS FIRST'] ELSE [] END, ', ') || '
                 ) AS __pivot_rank
@@ -391,15 +401,15 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
             CASE WHEN length(rows) = 0 THEN '
             SELECT * EXCLUDE (__pivot_rank) FROM __pivot_ranked ORDER BY __pivot_rank'
             ELSE ', __pivot_sort_keys AS (
-                SELECT *, ' || nq_concat(list_transform(rows, lambda r, i:
+                SELECT *, ' || sql_concat(list_transform(rows, lambda r, i:
                     'min(__pivot_rank) FILTER (WHERE __pivot_row_level = ' || i || ') OVER (PARTITION BY ' ||
-                        nq_concat(dq_list(rows[1:i]), ', ') || ') AS __pivot_sort_' || i), ',
+                        sql_concat(dq_list(rows[1:i]), ', ') || ') AS __pivot_sort_' || i), ',
                     ') || '
                 FROM __pivot_ranked
             )
-            SELECT * EXCLUDE (__pivot_rank, ' || nq_concat(list_transform(rows, lambda r, i: '__pivot_sort_' || i), ', ') || ')
+            SELECT * EXCLUDE (__pivot_rank, ' || sql_concat(list_transform(rows, lambda r, i: '__pivot_sort_' || i), ', ') || ')
             FROM __pivot_sort_keys
-            ORDER BY ' || nq_concat(list_transform(rows, lambda r, i:
+            ORDER BY ' || sql_concat(list_transform(rows, lambda r, i:
                     '__pivot_row_level < ' || i || ', __pivot_sort_' || i), ', ') || ', __pivot_rank'
             END
         END
@@ -424,7 +434,7 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
             FROM query_table(['||dq_concat(table_names, ', ')||'])
             SELECT DISTINCT
                 -- As VARCHAR, as in pivot_column_key_sql
-                ['||coalesce(nq_concat(list_transform(dq_list(columns), lambda i: i || '::VARCHAR'), ', '), '''1''')||'] AS column_value
+                ['||coalesce(sql_concat(list_transform(dq_list(columns), lambda i: i || '::VARCHAR'), ', '), '''1''')||'] AS column_value
             '|| where_sql(filters) ||'
             '
             )
