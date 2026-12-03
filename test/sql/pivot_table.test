@@ -7281,9 +7281,26 @@ statement ok
 SET VARIABLE pivot_table_column_values = pivot_table_column_values(['typed_table'], ['b'], [])
 
 query I
-SELECT getvariable('pivot_table_column_values') = [['false'], ['true'], [NULL]] AS same
+SELECT getvariable('pivot_table_column_values') = [[NULL], ['false'], ['true']] AS same
 ----
-false
+true
+
+# The names of the pivoted-out columns are the values as text
+
+query I
+SELECT string_agg(column_name, ', ') FROM (DESCRIBE FROM pivot_table(['typed_table'], ['sum(n)'], [], ['d'], [], column_values := [[DATE '2022-01-01'], [DATE '2022-01-02']]))
+----
+2022-01-01, 2022-01-02
+
+query I
+SELECT string_agg(column_name, ', ') FROM (DESCRIBE FROM pivot_table(['typed_table'], ['sum(n)'], [], ['b'], [], column_values := [[false], [true], [NULL]]))
+----
+false, true, NULL
+
+query I
+SELECT string_agg(column_name, ', ') FROM (DESCRIBE FROM pivot_table(['my_table'], ['count(*)'], [], ['col3'], [], column_values := [[1.0]]))
+----
+1.0
 
 # So a value of another type than the column can match nothing: 1.0 is not the text of the INTEGER 1
 
