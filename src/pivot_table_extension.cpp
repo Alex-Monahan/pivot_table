@@ -348,7 +348,7 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
         ELSE
             error('pivot_table: there are no values of the columns parameter to pivot out, because column_values ' ||
                   '(by default the pivot_table_column_values variable) is empty, and no rows parameter or values on ' ||
-                  'rows to show instead. Do the filters match any rows?')
+                  'rows to show instead. If it was computed by pivot_table_column_values, do the filters match any rows?')
         END
     )"},
     {DUCKDB_V2_MACRO_FUNCTION_TYPE_SCALAR, "columns_values_axis_columns",
