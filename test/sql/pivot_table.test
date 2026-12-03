@@ -6448,3 +6448,50 @@ query I
 SELECT count(*) FROM sort_data
 ----
 13
+
+### Filters that use OR
+
+# Each filter is parenthesized before the filters are combined with AND, so OR inside a filter works.
+# Every expected result below equals a plain GROUP BY with the filters written by hand.
+
+# Without the columns parameter
+
+query II
+FROM pivot_table(['my_table'], ['count(*)'], ['col1'], [], ['col1 = 1 OR col1 = 2', 'col2 = 0'])
+----
+1	2
+2	2
+
+# With row totals
+
+query II
+FROM pivot_table(['my_table'], ['count(*)'], ['col1'], [], ['col1 = 1 OR col1 = 2', 'col2 = 0'], grand_totals := true)
+----
+1	2
+2	2
+Grand Total	4
+
+# pivot_table_column_values applies the filters the same way
+
+query I
+SELECT pivot_table_column_values(['my_table'], ['col3'], ['col1 = 1 OR col1 = 2', 'col2 = 0']) AS v
+----
+[[0], [1]]
+
+statement ok
+SET VARIABLE pivot_table_column_values = pivot_table_column_values(['my_table'], ['col3'], ['col1 = 1 OR col1 = 2', 'col2 = 0'])
+
+# With the columns parameter (and a column total, which is computed from the filtered data)
+
+query IIII
+FROM pivot_table(['my_table'], ['count(*)'], ['col1'], ['col3'], ['col1 = 1 OR col1 = 2', 'col2 = 0'], column_grand_totals := true)
+----
+1	1	1	2
+2	1	1	2
+
+# A trailing -- comment in a filter does not hide the rest of the query
+
+query II
+FROM pivot_table(['my_table'], ['count(*)'], ['col1'], [], ['col1 = 1 -- a comment', 'col2 = 0'])
+----
+1	2

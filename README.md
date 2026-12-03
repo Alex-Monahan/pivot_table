@@ -22,7 +22,7 @@ The `pivot_table` function accepts the parameters:
 * values 
 * rows
 * columns
-* filters
+* filters: a list of SQL conditions (Ex: `['year = 2023 OR quarter = ''Q1''', 'revenue > 0']`), all of which must hold
 * values_axis
 * sort: a list of `ORDER BY` expressions for the output rows (Ex: `['product_line desc', '"sum(revenue)" desc']`). See below.
 * subtotals: add a subtotal row for each group of the `rows` parameter (except the innermost)

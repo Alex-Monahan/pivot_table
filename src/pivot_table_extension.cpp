@@ -86,6 +86,14 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
         ELSE list_reduce(dq_list(my_list), lambda x, y: x || separator || y)
         END
     )"},
+    {DUCKDB_V2_MACRO_FUNCTION_TYPE_SCALAR, "where_sql",
+     {{"filters", NO_DEFAULT, nullptr}},
+     R"(
+        -- The WHERE clause for the filters parameter, or an empty string if there are no filters.
+        -- Each filter is wrapped in parentheses, so that a filter with OR (Ex: 'a = 1 OR b = 2') is combined correctly
+        -- with the others. The closing parenthesis goes on a new line, so that a trailing -- comment cannot hide it.
+        coalesce('WHERE ' || nq_concat(list_transform(filters, lambda f: '(' || f || chr(10) || ')'), ' AND '), '')
+    )"},
     {DUCKDB_V2_MACRO_FUNCTION_TYPE_SCALAR, "total_levels",
      {{"fields", NO_DEFAULT, nullptr}, {"subtotals", FALSE_DEFAULT, nullptr}, {"grand_totals", FALSE_DEFAULT, nullptr}},
      R"(
@@ -180,7 +188,7 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
         
         -- FILTERS 
         -- Filter the data if requested. The WHERE clause is entirely removed if filters is an empty list.
-        '|| coalesce('WHERE 1=1 AND ' || nq_concat(filters, ' AND '), '') ||'
+        '|| where_sql(filters) ||'
         
         -- If using subtotals, use a ROLLUP 
         -- (note this will include a grand_total, which is filtered out with a HAVING clause if grand_totals=0)
@@ -276,7 +284,7 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
                         ' || row_level || ' AS __pivot_row_level' || extra_select || '
 
                     -- FILTERS
-                    ' || coalesce('WHERE 1=1 AND ' || nq_concat(filters, ' AND '), '')
+                    ' || where_sql(filters)
                 )
             )),
             '
@@ -413,7 +421,7 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
             SELECT DISTINCT
                 -- NULLs are named NULL, as in pivot_column_value_sql
                 ['||coalesce(nq_concat(list_transform(dq_list(columns), lambda i: 'coalesce(' ||i||'::varchar, ''NULL'')'), ', '), '''1''')||'] AS column_value
-            '|| coalesce('WHERE 1=1 AND ' || nq_concat(filters, ' AND '), '') ||'
+            '|| where_sql(filters) ||'
             '
             )
         )
