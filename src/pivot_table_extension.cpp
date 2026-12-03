@@ -257,6 +257,16 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
         ))
         || CASE WHEN column_grand_totals THEN ['Grand Total'] ELSE []::VARCHAR[] END
     )"},
+    {DUCKDB_V2_MACRO_FUNCTION_TYPE_SCALAR, "pivot_in_sql",
+     {{"column_values", NO_DEFAULT, nullptr}, {"column_subtotals", FALSE_DEFAULT, nullptr}, {"column_grand_totals", FALSE_DEFAULT, nullptr}},
+     R"(
+        -- The IN list of the PIVOT: the pivoted-out columns, in display order (see pivot_column_names).
+        -- A PIVOT needs at least one column, so an empty list (Ex: the filters match no rows) is an error.
+        coalesce(
+            sq_concat(pivot_column_names(column_values, column_subtotals := column_subtotals, column_grand_totals := column_grand_totals), ', '),
+            error('pivot_table: there are no values of the columns parameter to pivot out, because column_values ' ||
+                  '(by default the pivot_table_column_values variable) is empty. Do the filters match any rows?'))
+    )"},
     {DUCKDB_V2_MACRO_FUNCTION_TYPE_SCALAR, "pivot_source_sql",
      {{"table_names", NO_DEFAULT, nullptr}, {"rows", NO_DEFAULT, nullptr}, {"columns", NO_DEFAULT, nullptr}, {"filters", NO_DEFAULT, nullptr}, {"extra_select", NO_DEFAULT, nullptr}, {"subtotals", FALSE_DEFAULT, nullptr}, {"grand_totals", FALSE_DEFAULT, nullptr}, {"column_subtotals", FALSE_DEFAULT, nullptr}, {"column_grand_totals", FALSE_DEFAULT, nullptr}},
      R"(
@@ -306,8 +316,8 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
             )
             -- COLUMNS
             -- The values to pivot out must be listed explicitly, in display order (see pivot_column_names)
-            ON __pivot_column IN (' || sq_concat(pivot_column_names(column_values,
-                    column_subtotals := column_subtotals, column_grand_totals := column_grand_totals), ', ') || ')
+            ON __pivot_column IN (' || pivot_in_sql(column_values,
+                    column_subtotals := column_subtotals, column_grand_totals := column_grand_totals) || ')
 
             -- VALUES
             -- If values are passed in, use one or more values as summary metrics
@@ -340,8 +350,8 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
                         )
                         -- COLUMNS
                         -- The values to pivot out must be listed explicitly, in display order (see pivot_column_names)
-                        ON __pivot_column IN (' || sq_concat(pivot_column_names(column_values,
-                                column_subtotals := column_subtotals, column_grand_totals := column_grand_totals), ', ') || ')
+                        ON __pivot_column IN (' || pivot_in_sql(column_values,
+                                column_subtotals := column_subtotals, column_grand_totals := column_grand_totals) || ')
 
                         -- VALUES
                         -- Each PIVOT will use a single value metric

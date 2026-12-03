@@ -6543,3 +6543,56 @@ FROM pivot_table(['my_table'], ['count(*)'], ['col1'], ['col3'], ['col1 < 3'], c
 0	5
 1	5
 2	4
+
+### No values to pivot out
+
+# When the filters match no rows, there are no column values
+
+statement ok
+SET VARIABLE pivot_table_column_values = pivot_table_column_values(['my_table'], ['col3'], ['col1 > 100'])
+
+query I
+SELECT getvariable('pivot_table_column_values') AS v
+----
+[]
+
+# so pivot_table raises a clear error (a PIVOT needs at least one column)
+
+statement error
+FROM pivot_table(['my_table'], ['count(*)'], ['col1'], ['col3'], ['col1 > 100'])
+----
+pivot_table: there are no values of the columns parameter to pivot out
+
+statement error
+FROM pivot_table(['my_table'], ['count(*)'], ['col1'], ['col3'], ['col1 > 100'], values_axis := 'rows')
+----
+pivot_table: there are no values of the columns parameter to pivot out
+
+# The same for an empty column_values
+
+statement error
+FROM pivot_table(['my_table'], ['count(*)'], ['col1'], ['col3'], [], column_values := [])
+----
+pivot_table: there are no values of the columns parameter to pivot out
+
+# and with column subtotals (which only exist for existing column values)
+
+statement error
+FROM pivot_table(['my_table'], ['count(*)'], ['col1'], ['col3', 'col2'], [], column_values := [], column_subtotals := true)
+----
+pivot_table: there are no values of the columns parameter to pivot out
+
+# A column grand total is a column even without column values: the result is empty, like the filtered data
+
+query II
+FROM pivot_table(['my_table'], ['count(*)'], ['col1'], ['col3'], ['col1 > 100'], column_grand_totals := true)
+----
+
+
+# With data but an empty column_values, only the grand total column remains
+
+query II
+FROM pivot_table(['my_table'], ['count(*)'], ['col1'], ['col3'], ['col1 < 2'], column_values := [], column_grand_totals := true)
+----
+0	9
+1	10
