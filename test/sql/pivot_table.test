@@ -3733,3 +3733,2718 @@ endloop
 endloop
 
 endloop
+
+# Sorting (the sort parameter)
+# sort is a list of ORDER BY expressions over the output columns of the pivot: row fields, value_names,
+# and computed columns (values and pivoted-out columns, by their output names, double quoted if needed).
+# With row subtotals, groups are ordered by their subtotal row, subtotal rows stay below their group, and grand totals stay last.
+# Every result below was checked against the ordering oracle in test/python/verify_sort.py
+# (which checks many more combinations than are recorded here).
+
+statement ok
+CREATE TABLE sort_data AS FROM (VALUES
+    ('East', 'Anvil',  2022, 'Web',   10),
+    ('East', 'Bolt',   2022, 'Store', 50),
+    ('East', 'Bolt',   2023, 'Web',   50),
+    ('East', 'Cog',    2023, 'Web',    5),
+    ('East', NULL,     2022, 'Store',  7),
+    ('West', 'Anvil',  2022, 'Web',   30),
+    ('West', 'Anvil',  2023, 'Store',  2),
+    ('West', 'Bolt',   2023, 'Web',    1),
+    ('West', 'Cog',    NULL, 'Web',   NULL),
+    ('North', 'Bolt',  2022, NULL,    40),
+    ('North', 'Cog',   2023, 'Store', 40),
+    (NULL,   'Anvil',  2023, 'Web',   12),
+    (NULL,   'Cog',    2022, 'Store', 10)
+) v(region, product, yr, channel, amt)
+
+# All combinations of 0, 1 or 2 rows, columns and values, with 0, 1 and 2 sort expressions
+
+statement ok
+SET VARIABLE pivot_table_column_values = pivot_table_column_values(['sort_data'], [], [])
+
+# rows=0 columns=0 values=1 values_axis=columns, sort := [] (default order)
+query I
+FROM pivot_table(['sort_data'], ['sum(amt)'], [], [], [], values_axis := 'columns', sort := [], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+257
+
+# rows=0 columns=0 values=1 values_axis=columns, sort by a calculated column (sum(amt))
+query I
+FROM pivot_table(['sort_data'], ['sum(amt)'], [], [], [], values_axis := 'columns', sort := ['"sum(amt)" desc'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+257
+
+# rows=0 columns=0 values=1 values_axis=rows, sort := [] (default order)
+query II
+FROM pivot_table(['sort_data'], ['sum(amt)'], [], [], [], values_axis := 'rows', sort := [], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+sum(amt)	257
+
+# rows=0 columns=0 values=1 values_axis=rows, sort by a calculated column (values)
+query II
+FROM pivot_table(['sort_data'], ['sum(amt)'], [], [], [], values_axis := 'rows', sort := ['"values" desc'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+sum(amt)	257
+
+# rows=0 columns=0 values=1 values_axis=rows, sort by value_names, then a calculated column
+query II
+FROM pivot_table(['sort_data'], ['sum(amt)'], [], [], [], values_axis := 'rows', sort := ['value_names desc', '"values" desc nulls first'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+sum(amt)	257
+
+# rows=0 columns=0 values=2 values_axis=columns, sort := [] (default order)
+query II
+FROM pivot_table(['sort_data'], ['sum(amt)', 'max(amt)'], [], [], [], values_axis := 'columns', sort := [], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+257	50
+
+# rows=0 columns=0 values=2 values_axis=columns, sort by a calculated column (max(amt))
+query II
+FROM pivot_table(['sort_data'], ['sum(amt)', 'max(amt)'], [], [], [], values_axis := 'columns', sort := ['"max(amt)" desc'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+257	50
+
+# rows=0 columns=0 values=2 values_axis=columns, sort by an expression, then a calculated column
+query II
+FROM pivot_table(['sort_data'], ['sum(amt)', 'max(amt)'], [], [], [], values_axis := 'columns', sort := ['"sum(amt)" % 3', '"max(amt)" desc'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+257	50
+
+# rows=0 columns=0 values=2 values_axis=rows, sort := [] (default order)
+query II
+FROM pivot_table(['sort_data'], ['sum(amt)', 'max(amt)'], [], [], [], values_axis := 'rows', sort := [], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+max(amt)	50
+sum(amt)	257
+
+# rows=0 columns=0 values=2 values_axis=rows, sort by a calculated column (values)
+query II
+FROM pivot_table(['sort_data'], ['sum(amt)', 'max(amt)'], [], [], [], values_axis := 'rows', sort := ['"values" desc'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+sum(amt)	257
+max(amt)	50
+
+# rows=0 columns=0 values=2 values_axis=rows, sort by value_names, then a calculated column
+query II
+FROM pivot_table(['sort_data'], ['sum(amt)', 'max(amt)'], [], [], [], values_axis := 'rows', sort := ['value_names desc', '"values" desc nulls first'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+sum(amt)	257
+max(amt)	50
+
+# rows=1 columns=0 values=0 values_axis=columns, sort := [] (default order)
+query I
+FROM pivot_table(['sort_data'], [], ['region'], [], [], values_axis := 'columns', sort := [], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+NULL
+East
+North
+West
+
+# rows=1 columns=0 values=0 values_axis=columns, sort by a row field
+query I
+FROM pivot_table(['sort_data'], [], ['region'], [], [], values_axis := 'columns', sort := ['"region" desc'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+West
+North
+East
+NULL
+
+# rows=1 columns=0 values=1 values_axis=columns, sort := [] (default order)
+query II
+FROM pivot_table(['sort_data'], ['sum(amt)'], ['region'], [], [], values_axis := 'columns', sort := [], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+NULL	22
+East	122
+North	80
+West	33
+
+# rows=1 columns=0 values=1 values_axis=columns, sort by a row field
+query II
+FROM pivot_table(['sort_data'], ['sum(amt)'], ['region'], [], [], values_axis := 'columns', sort := ['"region" desc'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+West	33
+North	80
+East	122
+NULL	22
+
+# rows=1 columns=0 values=1 values_axis=columns, sort by a calculated column (sum(amt))
+query II
+FROM pivot_table(['sort_data'], ['sum(amt)'], ['region'], [], [], values_axis := 'columns', sort := ['"sum(amt)" desc'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+East	122
+North	80
+West	33
+NULL	22
+
+# rows=1 columns=0 values=1 values_axis=columns, sort by a calculated column, then a row field
+query II
+FROM pivot_table(['sort_data'], ['sum(amt)'], ['region'], [], [], values_axis := 'columns', sort := ['"sum(amt)" desc nulls first', 'region'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+East	122
+North	80
+West	33
+NULL	22
+
+# rows=1 columns=0 values=1 values_axis=rows, sort := [] (default order)
+query III
+FROM pivot_table(['sort_data'], ['sum(amt)'], ['region'], [], [], values_axis := 'rows', sort := [], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+NULL	sum(amt)	22
+East	sum(amt)	122
+North	sum(amt)	80
+West	sum(amt)	33
+
+# rows=1 columns=0 values=1 values_axis=rows, sort by a row field
+query III
+FROM pivot_table(['sort_data'], ['sum(amt)'], ['region'], [], [], values_axis := 'rows', sort := ['"region" desc'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+West	sum(amt)	33
+North	sum(amt)	80
+East	sum(amt)	122
+NULL	sum(amt)	22
+
+# rows=1 columns=0 values=1 values_axis=rows, sort by a calculated column (values)
+query III
+FROM pivot_table(['sort_data'], ['sum(amt)'], ['region'], [], [], values_axis := 'rows', sort := ['"values" desc'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+East	sum(amt)	122
+North	sum(amt)	80
+West	sum(amt)	33
+NULL	sum(amt)	22
+
+# rows=1 columns=0 values=1 values_axis=rows, sort by value_names, then a calculated column
+query III
+FROM pivot_table(['sort_data'], ['sum(amt)'], ['region'], [], [], values_axis := 'rows', sort := ['value_names desc', '"values" desc nulls first'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+East	sum(amt)	122
+North	sum(amt)	80
+West	sum(amt)	33
+NULL	sum(amt)	22
+
+# rows=1 columns=0 values=2 values_axis=columns, sort := [] (default order)
+query III
+FROM pivot_table(['sort_data'], ['sum(amt)', 'max(amt)'], ['region'], [], [], values_axis := 'columns', sort := [], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+NULL	22	12
+East	122	50
+North	80	40
+West	33	30
+
+# rows=1 columns=0 values=2 values_axis=columns, sort by a row field
+query III
+FROM pivot_table(['sort_data'], ['sum(amt)', 'max(amt)'], ['region'], [], [], values_axis := 'columns', sort := ['"region" desc'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+West	33	30
+North	80	40
+East	122	50
+NULL	22	12
+
+# rows=1 columns=0 values=2 values_axis=columns, sort by a calculated column (max(amt))
+query III
+FROM pivot_table(['sort_data'], ['sum(amt)', 'max(amt)'], ['region'], [], [], values_axis := 'columns', sort := ['"max(amt)" desc'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+East	122	50
+North	80	40
+West	33	30
+NULL	22	12
+
+# rows=1 columns=0 values=2 values_axis=columns, sort by a calculated column, then a row field
+query III
+FROM pivot_table(['sort_data'], ['sum(amt)', 'max(amt)'], ['region'], [], [], values_axis := 'columns', sort := ['"sum(amt)" desc nulls first', 'region'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+East	122	50
+North	80	40
+West	33	30
+NULL	22	12
+
+# rows=1 columns=0 values=2 values_axis=rows, sort := [] (default order)
+query III
+FROM pivot_table(['sort_data'], ['sum(amt)', 'max(amt)'], ['region'], [], [], values_axis := 'rows', sort := [], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+NULL	max(amt)	12
+NULL	sum(amt)	22
+East	max(amt)	50
+East	sum(amt)	122
+North	max(amt)	40
+North	sum(amt)	80
+West	max(amt)	30
+West	sum(amt)	33
+
+# rows=1 columns=0 values=2 values_axis=rows, sort by a row field
+query III
+FROM pivot_table(['sort_data'], ['sum(amt)', 'max(amt)'], ['region'], [], [], values_axis := 'rows', sort := ['"region" desc'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+West	max(amt)	30
+West	sum(amt)	33
+North	max(amt)	40
+North	sum(amt)	80
+East	max(amt)	50
+East	sum(amt)	122
+NULL	max(amt)	12
+NULL	sum(amt)	22
+
+# rows=1 columns=0 values=2 values_axis=rows, sort by a calculated column (values)
+query III
+FROM pivot_table(['sort_data'], ['sum(amt)', 'max(amt)'], ['region'], [], [], values_axis := 'rows', sort := ['"values" desc'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+East	sum(amt)	122
+East	max(amt)	50
+North	sum(amt)	80
+North	max(amt)	40
+West	sum(amt)	33
+West	max(amt)	30
+NULL	sum(amt)	22
+NULL	max(amt)	12
+
+# rows=1 columns=0 values=2 values_axis=rows, sort by value_names, then a calculated column
+query III
+FROM pivot_table(['sort_data'], ['sum(amt)', 'max(amt)'], ['region'], [], [], values_axis := 'rows', sort := ['value_names desc', '"values" desc nulls first'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+East	sum(amt)	122
+East	max(amt)	50
+North	sum(amt)	80
+North	max(amt)	40
+West	sum(amt)	33
+West	max(amt)	30
+NULL	sum(amt)	22
+NULL	max(amt)	12
+
+# rows=2 columns=0 values=0 values_axis=columns, sort := [] (default order)
+query II
+FROM pivot_table(['sort_data'], [], ['region', 'product'], [], [], values_axis := 'columns', sort := [], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+NULL	Anvil
+NULL	Cog
+East	NULL
+East	Anvil
+East	Bolt
+East	Cog
+North	Bolt
+North	Cog
+West	Anvil
+West	Bolt
+West	Cog
+
+# rows=2 columns=0 values=0 values_axis=columns, sort by a row field
+query II
+FROM pivot_table(['sort_data'], [], ['region', 'product'], [], [], values_axis := 'columns', sort := ['"product" desc'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+NULL	Cog
+East	Cog
+North	Cog
+West	Cog
+East	Bolt
+North	Bolt
+West	Bolt
+NULL	Anvil
+East	Anvil
+West	Anvil
+East	NULL
+
+# rows=2 columns=0 values=0 values_axis=columns, sort by a row field, then an expression
+query II
+FROM pivot_table(['sort_data'], [], ['region', 'product'], [], [], values_axis := 'columns', sort := ['region desc', 'length("product") asc nulls first'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+West	Cog
+West	Bolt
+West	Anvil
+North	Cog
+North	Bolt
+East	NULL
+East	Cog
+East	Bolt
+East	Anvil
+NULL	Cog
+NULL	Anvil
+
+# rows=2 columns=0 values=1 values_axis=columns, sort := [] (default order)
+query III
+FROM pivot_table(['sort_data'], ['sum(amt)'], ['region', 'product'], [], [], values_axis := 'columns', sort := [], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+NULL	Anvil	12
+NULL	Cog	10
+East	NULL	7
+East	Anvil	10
+East	Bolt	100
+East	Cog	5
+North	Bolt	40
+North	Cog	40
+West	Anvil	32
+West	Bolt	1
+West	Cog	NULL
+
+# rows=2 columns=0 values=1 values_axis=columns, sort by a row field
+query III
+FROM pivot_table(['sort_data'], ['sum(amt)'], ['region', 'product'], [], [], values_axis := 'columns', sort := ['"product" desc'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+NULL	Cog	10
+East	Cog	5
+North	Cog	40
+West	Cog	NULL
+East	Bolt	100
+North	Bolt	40
+West	Bolt	1
+NULL	Anvil	12
+East	Anvil	10
+West	Anvil	32
+East	NULL	7
+
+# rows=2 columns=0 values=1 values_axis=columns, sort by a calculated column (sum(amt))
+query III
+FROM pivot_table(['sort_data'], ['sum(amt)'], ['region', 'product'], [], [], values_axis := 'columns', sort := ['"sum(amt)" desc'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+East	Bolt	100
+North	Bolt	40
+North	Cog	40
+West	Anvil	32
+NULL	Anvil	12
+NULL	Cog	10
+East	Anvil	10
+East	NULL	7
+East	Cog	5
+West	Bolt	1
+West	Cog	NULL
+
+# rows=2 columns=0 values=1 values_axis=columns, sort by a calculated column, then a row field
+query III
+FROM pivot_table(['sort_data'], ['sum(amt)'], ['region', 'product'], [], [], values_axis := 'columns', sort := ['"sum(amt)" desc nulls first', 'region'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+West	Cog	NULL
+East	Bolt	100
+North	Bolt	40
+North	Cog	40
+West	Anvil	32
+NULL	Anvil	12
+East	Anvil	10
+NULL	Cog	10
+East	NULL	7
+East	Cog	5
+West	Bolt	1
+
+# rows=2 columns=0 values=1 values_axis=rows, sort := [] (default order)
+query IIII
+FROM pivot_table(['sort_data'], ['sum(amt)'], ['region', 'product'], [], [], values_axis := 'rows', sort := [], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+NULL	Anvil	sum(amt)	12
+NULL	Cog	sum(amt)	10
+East	NULL	sum(amt)	7
+East	Anvil	sum(amt)	10
+East	Bolt	sum(amt)	100
+East	Cog	sum(amt)	5
+North	Bolt	sum(amt)	40
+North	Cog	sum(amt)	40
+West	Anvil	sum(amt)	32
+West	Bolt	sum(amt)	1
+West	Cog	sum(amt)	NULL
+
+# rows=2 columns=0 values=1 values_axis=rows, sort by a row field
+query IIII
+FROM pivot_table(['sort_data'], ['sum(amt)'], ['region', 'product'], [], [], values_axis := 'rows', sort := ['"product" desc'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+NULL	Cog	sum(amt)	10
+East	Cog	sum(amt)	5
+North	Cog	sum(amt)	40
+West	Cog	sum(amt)	NULL
+East	Bolt	sum(amt)	100
+North	Bolt	sum(amt)	40
+West	Bolt	sum(amt)	1
+NULL	Anvil	sum(amt)	12
+East	Anvil	sum(amt)	10
+West	Anvil	sum(amt)	32
+East	NULL	sum(amt)	7
+
+# rows=2 columns=0 values=1 values_axis=rows, sort by a calculated column (values)
+query IIII
+FROM pivot_table(['sort_data'], ['sum(amt)'], ['region', 'product'], [], [], values_axis := 'rows', sort := ['"values" desc'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+East	Bolt	sum(amt)	100
+North	Bolt	sum(amt)	40
+North	Cog	sum(amt)	40
+West	Anvil	sum(amt)	32
+NULL	Anvil	sum(amt)	12
+NULL	Cog	sum(amt)	10
+East	Anvil	sum(amt)	10
+East	NULL	sum(amt)	7
+East	Cog	sum(amt)	5
+West	Bolt	sum(amt)	1
+West	Cog	sum(amt)	NULL
+
+# rows=2 columns=0 values=1 values_axis=rows, sort by value_names, then a calculated column
+query IIII
+FROM pivot_table(['sort_data'], ['sum(amt)'], ['region', 'product'], [], [], values_axis := 'rows', sort := ['value_names desc', '"values" desc nulls first'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+West	Cog	sum(amt)	NULL
+East	Bolt	sum(amt)	100
+North	Bolt	sum(amt)	40
+North	Cog	sum(amt)	40
+West	Anvil	sum(amt)	32
+NULL	Anvil	sum(amt)	12
+NULL	Cog	sum(amt)	10
+East	Anvil	sum(amt)	10
+East	NULL	sum(amt)	7
+East	Cog	sum(amt)	5
+West	Bolt	sum(amt)	1
+
+# rows=2 columns=0 values=2 values_axis=columns, sort := [] (default order)
+query IIII
+FROM pivot_table(['sort_data'], ['sum(amt)', 'max(amt)'], ['region', 'product'], [], [], values_axis := 'columns', sort := [], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+NULL	Anvil	12	12
+NULL	Cog	10	10
+East	NULL	7	7
+East	Anvil	10	10
+East	Bolt	100	50
+East	Cog	5	5
+North	Bolt	40	40
+North	Cog	40	40
+West	Anvil	32	30
+West	Bolt	1	1
+West	Cog	NULL	NULL
+
+# rows=2 columns=0 values=2 values_axis=columns, sort by a row field
+query IIII
+FROM pivot_table(['sort_data'], ['sum(amt)', 'max(amt)'], ['region', 'product'], [], [], values_axis := 'columns', sort := ['"product" desc'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+NULL	Cog	10	10
+East	Cog	5	5
+North	Cog	40	40
+West	Cog	NULL	NULL
+East	Bolt	100	50
+North	Bolt	40	40
+West	Bolt	1	1
+NULL	Anvil	12	12
+East	Anvil	10	10
+West	Anvil	32	30
+East	NULL	7	7
+
+# rows=2 columns=0 values=2 values_axis=columns, sort by a calculated column (max(amt))
+query IIII
+FROM pivot_table(['sort_data'], ['sum(amt)', 'max(amt)'], ['region', 'product'], [], [], values_axis := 'columns', sort := ['"max(amt)" desc'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+East	Bolt	100	50
+North	Bolt	40	40
+North	Cog	40	40
+West	Anvil	32	30
+NULL	Anvil	12	12
+NULL	Cog	10	10
+East	Anvil	10	10
+East	NULL	7	7
+East	Cog	5	5
+West	Bolt	1	1
+West	Cog	NULL	NULL
+
+# rows=2 columns=0 values=2 values_axis=columns, sort by a calculated column, then a row field
+query IIII
+FROM pivot_table(['sort_data'], ['sum(amt)', 'max(amt)'], ['region', 'product'], [], [], values_axis := 'columns', sort := ['"sum(amt)" desc nulls first', 'region'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+West	Cog	NULL	NULL
+East	Bolt	100	50
+North	Bolt	40	40
+North	Cog	40	40
+West	Anvil	32	30
+NULL	Anvil	12	12
+East	Anvil	10	10
+NULL	Cog	10	10
+East	NULL	7	7
+East	Cog	5	5
+West	Bolt	1	1
+
+# rows=2 columns=0 values=2 values_axis=rows, sort := [] (default order)
+query IIII
+FROM pivot_table(['sort_data'], ['sum(amt)', 'max(amt)'], ['region', 'product'], [], [], values_axis := 'rows', sort := [], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+NULL	Anvil	max(amt)	12
+NULL	Anvil	sum(amt)	12
+NULL	Cog	max(amt)	10
+NULL	Cog	sum(amt)	10
+East	NULL	max(amt)	7
+East	NULL	sum(amt)	7
+East	Anvil	max(amt)	10
+East	Anvil	sum(amt)	10
+East	Bolt	max(amt)	50
+East	Bolt	sum(amt)	100
+East	Cog	max(amt)	5
+East	Cog	sum(amt)	5
+North	Bolt	max(amt)	40
+North	Bolt	sum(amt)	40
+North	Cog	max(amt)	40
+North	Cog	sum(amt)	40
+West	Anvil	max(amt)	30
+West	Anvil	sum(amt)	32
+West	Bolt	max(amt)	1
+West	Bolt	sum(amt)	1
+West	Cog	max(amt)	NULL
+West	Cog	sum(amt)	NULL
+
+# rows=2 columns=0 values=2 values_axis=rows, sort by a row field
+query IIII
+FROM pivot_table(['sort_data'], ['sum(amt)', 'max(amt)'], ['region', 'product'], [], [], values_axis := 'rows', sort := ['"product" desc'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+NULL	Cog	max(amt)	10
+NULL	Cog	sum(amt)	10
+East	Cog	max(amt)	5
+East	Cog	sum(amt)	5
+North	Cog	max(amt)	40
+North	Cog	sum(amt)	40
+West	Cog	max(amt)	NULL
+West	Cog	sum(amt)	NULL
+East	Bolt	max(amt)	50
+East	Bolt	sum(amt)	100
+North	Bolt	max(amt)	40
+North	Bolt	sum(amt)	40
+West	Bolt	max(amt)	1
+West	Bolt	sum(amt)	1
+NULL	Anvil	max(amt)	12
+NULL	Anvil	sum(amt)	12
+East	Anvil	max(amt)	10
+East	Anvil	sum(amt)	10
+West	Anvil	max(amt)	30
+West	Anvil	sum(amt)	32
+East	NULL	max(amt)	7
+East	NULL	sum(amt)	7
+
+# rows=2 columns=0 values=2 values_axis=rows, sort by a calculated column (values)
+query IIII
+FROM pivot_table(['sort_data'], ['sum(amt)', 'max(amt)'], ['region', 'product'], [], [], values_axis := 'rows', sort := ['"values" desc'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+East	Bolt	sum(amt)	100
+East	Bolt	max(amt)	50
+North	Bolt	max(amt)	40
+North	Bolt	sum(amt)	40
+North	Cog	max(amt)	40
+North	Cog	sum(amt)	40
+West	Anvil	sum(amt)	32
+West	Anvil	max(amt)	30
+NULL	Anvil	max(amt)	12
+NULL	Anvil	sum(amt)	12
+NULL	Cog	max(amt)	10
+NULL	Cog	sum(amt)	10
+East	Anvil	max(amt)	10
+East	Anvil	sum(amt)	10
+East	NULL	max(amt)	7
+East	NULL	sum(amt)	7
+East	Cog	max(amt)	5
+East	Cog	sum(amt)	5
+West	Bolt	max(amt)	1
+West	Bolt	sum(amt)	1
+West	Cog	max(amt)	NULL
+West	Cog	sum(amt)	NULL
+
+# rows=2 columns=0 values=2 values_axis=rows, sort by value_names, then a calculated column
+query IIII
+FROM pivot_table(['sort_data'], ['sum(amt)', 'max(amt)'], ['region', 'product'], [], [], values_axis := 'rows', sort := ['value_names desc', '"values" desc nulls first'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+West	Cog	sum(amt)	NULL
+West	Cog	max(amt)	NULL
+East	Bolt	sum(amt)	100
+East	Bolt	max(amt)	50
+North	Bolt	sum(amt)	40
+North	Bolt	max(amt)	40
+North	Cog	sum(amt)	40
+North	Cog	max(amt)	40
+West	Anvil	sum(amt)	32
+West	Anvil	max(amt)	30
+NULL	Anvil	sum(amt)	12
+NULL	Anvil	max(amt)	12
+NULL	Cog	sum(amt)	10
+NULL	Cog	max(amt)	10
+East	Anvil	sum(amt)	10
+East	Anvil	max(amt)	10
+East	NULL	sum(amt)	7
+East	NULL	max(amt)	7
+East	Cog	sum(amt)	5
+East	Cog	max(amt)	5
+West	Bolt	sum(amt)	1
+West	Bolt	max(amt)	1
+
+statement ok
+SET VARIABLE pivot_table_column_values = pivot_table_column_values(['sort_data'], ['yr'], [])
+
+# rows=0 columns=1 values=0 values_axis=columns, sort := [] (default order)
+query III
+FROM pivot_table(['sort_data'], [], [], ['yr'], [], values_axis := 'columns', sort := [], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+6	6	1
+
+# rows=0 columns=1 values=0 values_axis=columns, sort by a calculated column (NULL)
+query III
+FROM pivot_table(['sort_data'], [], [], ['yr'], [], values_axis := 'columns', sort := ['"NULL" desc'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+6	6	1
+
+# rows=0 columns=1 values=0 values_axis=columns, sort by an expression, then a calculated column
+query III
+FROM pivot_table(['sort_data'], [], [], ['yr'], [], values_axis := 'columns', sort := ['"2022" % 3', '"NULL" desc'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+6	6	1
+
+# rows=0 columns=1 values=1 values_axis=columns, sort := [] (default order)
+query III
+FROM pivot_table(['sort_data'], ['sum(amt)'], [], ['yr'], [], values_axis := 'columns', sort := [], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+147	110	NULL
+
+# rows=0 columns=1 values=1 values_axis=columns, sort by a calculated column (NULL)
+query III
+FROM pivot_table(['sort_data'], ['sum(amt)'], [], ['yr'], [], values_axis := 'columns', sort := ['"NULL" desc'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+147	110	NULL
+
+# rows=0 columns=1 values=1 values_axis=columns, sort by an expression, then a calculated column
+query III
+FROM pivot_table(['sort_data'], ['sum(amt)'], [], ['yr'], [], values_axis := 'columns', sort := ['"2022" % 3', '"NULL" desc'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+147	110	NULL
+
+# rows=0 columns=1 values=1 values_axis=rows, sort := [] (default order)
+query IIII
+FROM pivot_table(['sort_data'], ['sum(amt)'], [], ['yr'], [], values_axis := 'rows', sort := [], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+sum(amt)	147	110	NULL
+
+# rows=0 columns=1 values=1 values_axis=rows, sort by a calculated column (NULL)
+query IIII
+FROM pivot_table(['sort_data'], ['sum(amt)'], [], ['yr'], [], values_axis := 'rows', sort := ['"NULL" desc'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+sum(amt)	147	110	NULL
+
+# rows=0 columns=1 values=1 values_axis=rows, sort by value_names, then a calculated column
+query IIII
+FROM pivot_table(['sort_data'], ['sum(amt)'], [], ['yr'], [], values_axis := 'rows', sort := ['value_names desc', '"2022" desc nulls first'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+sum(amt)	147	110	NULL
+
+# rows=0 columns=1 values=2 values_axis=columns, sort := [] (default order)
+query IIIIII
+FROM pivot_table(['sort_data'], ['sum(amt)', 'max(amt)'], [], ['yr'], [], values_axis := 'columns', sort := [], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+147	50	110	50	NULL	NULL
+
+# rows=0 columns=1 values=2 values_axis=columns, sort by a calculated column (NULL_max(amt))
+query IIIIII
+FROM pivot_table(['sort_data'], ['sum(amt)', 'max(amt)'], [], ['yr'], [], values_axis := 'columns', sort := ['"NULL_max(amt)" desc'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+147	50	110	50	NULL	NULL
+
+# rows=0 columns=1 values=2 values_axis=columns, sort by an expression, then a calculated column
+query IIIIII
+FROM pivot_table(['sort_data'], ['sum(amt)', 'max(amt)'], [], ['yr'], [], values_axis := 'columns', sort := ['"2022_sum(amt)" % 3', '"NULL_max(amt)" desc'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+147	50	110	50	NULL	NULL
+
+# rows=0 columns=1 values=2 values_axis=rows, sort := [] (default order)
+query IIII
+FROM pivot_table(['sort_data'], ['sum(amt)', 'max(amt)'], [], ['yr'], [], values_axis := 'rows', sort := [], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+max(amt)	50	50	NULL
+sum(amt)	147	110	NULL
+
+# rows=0 columns=1 values=2 values_axis=rows, sort by a calculated column (NULL)
+query IIII
+FROM pivot_table(['sort_data'], ['sum(amt)', 'max(amt)'], [], ['yr'], [], values_axis := 'rows', sort := ['"NULL" desc'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+max(amt)	50	50	NULL
+sum(amt)	147	110	NULL
+
+# rows=0 columns=1 values=2 values_axis=rows, sort by value_names, then a calculated column
+query IIII
+FROM pivot_table(['sort_data'], ['sum(amt)', 'max(amt)'], [], ['yr'], [], values_axis := 'rows', sort := ['value_names desc', '"2022" desc nulls first'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+sum(amt)	147	110	NULL
+max(amt)	50	50	NULL
+
+# rows=1 columns=1 values=0 values_axis=columns, sort := [] (default order)
+query IIII
+FROM pivot_table(['sort_data'], [], ['region'], ['yr'], [], values_axis := 'columns', sort := [], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+NULL	1	1	0
+East	3	2	0
+North	1	1	0
+West	1	2	1
+
+# rows=1 columns=1 values=0 values_axis=columns, sort by a row field
+query IIII
+FROM pivot_table(['sort_data'], [], ['region'], ['yr'], [], values_axis := 'columns', sort := ['"region" desc'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+West	1	2	1
+North	1	1	0
+East	3	2	0
+NULL	1	1	0
+
+# rows=1 columns=1 values=0 values_axis=columns, sort by a calculated column (NULL)
+query IIII
+FROM pivot_table(['sort_data'], [], ['region'], ['yr'], [], values_axis := 'columns', sort := ['"NULL" desc'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+West	1	2	1
+NULL	1	1	0
+East	3	2	0
+North	1	1	0
+
+# rows=1 columns=1 values=0 values_axis=columns, sort by a calculated column, then a row field
+query IIII
+FROM pivot_table(['sort_data'], [], ['region'], ['yr'], [], values_axis := 'columns', sort := ['"2022" desc nulls first', 'region'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+East	3	2	0
+North	1	1	0
+West	1	2	1
+NULL	1	1	0
+
+# rows=1 columns=1 values=1 values_axis=columns, sort := [] (default order)
+query IIII
+FROM pivot_table(['sort_data'], ['sum(amt)'], ['region'], ['yr'], [], values_axis := 'columns', sort := [], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+NULL	10	12	NULL
+East	67	55	NULL
+North	40	40	NULL
+West	30	3	NULL
+
+# rows=1 columns=1 values=1 values_axis=columns, sort by a row field
+query IIII
+FROM pivot_table(['sort_data'], ['sum(amt)'], ['region'], ['yr'], [], values_axis := 'columns', sort := ['"region" desc'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+West	30	3	NULL
+North	40	40	NULL
+East	67	55	NULL
+NULL	10	12	NULL
+
+# rows=1 columns=1 values=1 values_axis=columns, sort by a calculated column (NULL)
+query IIII
+FROM pivot_table(['sort_data'], ['sum(amt)'], ['region'], ['yr'], [], values_axis := 'columns', sort := ['"NULL" desc'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+NULL	10	12	NULL
+East	67	55	NULL
+North	40	40	NULL
+West	30	3	NULL
+
+# rows=1 columns=1 values=1 values_axis=columns, sort by a calculated column, then a row field
+query IIII
+FROM pivot_table(['sort_data'], ['sum(amt)'], ['region'], ['yr'], [], values_axis := 'columns', sort := ['"2022" desc nulls first', 'region'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+East	67	55	NULL
+North	40	40	NULL
+West	30	3	NULL
+NULL	10	12	NULL
+
+# rows=1 columns=1 values=1 values_axis=rows, sort := [] (default order)
+query IIIII
+FROM pivot_table(['sort_data'], ['sum(amt)'], ['region'], ['yr'], [], values_axis := 'rows', sort := [], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+NULL	sum(amt)	10	12	NULL
+East	sum(amt)	67	55	NULL
+North	sum(amt)	40	40	NULL
+West	sum(amt)	30	3	NULL
+
+# rows=1 columns=1 values=1 values_axis=rows, sort by a row field
+query IIIII
+FROM pivot_table(['sort_data'], ['sum(amt)'], ['region'], ['yr'], [], values_axis := 'rows', sort := ['"region" desc'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+West	sum(amt)	30	3	NULL
+North	sum(amt)	40	40	NULL
+East	sum(amt)	67	55	NULL
+NULL	sum(amt)	10	12	NULL
+
+# rows=1 columns=1 values=1 values_axis=rows, sort by a calculated column (NULL)
+query IIIII
+FROM pivot_table(['sort_data'], ['sum(amt)'], ['region'], ['yr'], [], values_axis := 'rows', sort := ['"NULL" desc'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+NULL	sum(amt)	10	12	NULL
+East	sum(amt)	67	55	NULL
+North	sum(amt)	40	40	NULL
+West	sum(amt)	30	3	NULL
+
+# rows=1 columns=1 values=1 values_axis=rows, sort by value_names, then a calculated column
+query IIIII
+FROM pivot_table(['sort_data'], ['sum(amt)'], ['region'], ['yr'], [], values_axis := 'rows', sort := ['value_names desc', '"2022" desc nulls first'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+East	sum(amt)	67	55	NULL
+North	sum(amt)	40	40	NULL
+West	sum(amt)	30	3	NULL
+NULL	sum(amt)	10	12	NULL
+
+# rows=1 columns=1 values=2 values_axis=columns, sort := [] (default order)
+query IIIIIII
+FROM pivot_table(['sort_data'], ['sum(amt)', 'max(amt)'], ['region'], ['yr'], [], values_axis := 'columns', sort := [], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+NULL	10	10	12	12	NULL	NULL
+East	67	50	55	50	NULL	NULL
+North	40	40	40	40	NULL	NULL
+West	30	30	3	2	NULL	NULL
+
+# rows=1 columns=1 values=2 values_axis=columns, sort by a row field
+query IIIIIII
+FROM pivot_table(['sort_data'], ['sum(amt)', 'max(amt)'], ['region'], ['yr'], [], values_axis := 'columns', sort := ['"region" desc'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+West	30	30	3	2	NULL	NULL
+North	40	40	40	40	NULL	NULL
+East	67	50	55	50	NULL	NULL
+NULL	10	10	12	12	NULL	NULL
+
+# rows=1 columns=1 values=2 values_axis=columns, sort by a calculated column (NULL_max(amt))
+query IIIIIII
+FROM pivot_table(['sort_data'], ['sum(amt)', 'max(amt)'], ['region'], ['yr'], [], values_axis := 'columns', sort := ['"NULL_max(amt)" desc'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+NULL	10	10	12	12	NULL	NULL
+East	67	50	55	50	NULL	NULL
+North	40	40	40	40	NULL	NULL
+West	30	30	3	2	NULL	NULL
+
+# rows=1 columns=1 values=2 values_axis=columns, sort by a calculated column, then a row field
+query IIIIIII
+FROM pivot_table(['sort_data'], ['sum(amt)', 'max(amt)'], ['region'], ['yr'], [], values_axis := 'columns', sort := ['"2022_sum(amt)" desc nulls first', 'region'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+East	67	50	55	50	NULL	NULL
+North	40	40	40	40	NULL	NULL
+West	30	30	3	2	NULL	NULL
+NULL	10	10	12	12	NULL	NULL
+
+# rows=1 columns=1 values=2 values_axis=rows, sort := [] (default order)
+query IIIII
+FROM pivot_table(['sort_data'], ['sum(amt)', 'max(amt)'], ['region'], ['yr'], [], values_axis := 'rows', sort := [], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+NULL	max(amt)	10	12	NULL
+NULL	sum(amt)	10	12	NULL
+East	max(amt)	50	50	NULL
+East	sum(amt)	67	55	NULL
+North	max(amt)	40	40	NULL
+North	sum(amt)	40	40	NULL
+West	max(amt)	30	2	NULL
+West	sum(amt)	30	3	NULL
+
+# rows=1 columns=1 values=2 values_axis=rows, sort by a row field
+query IIIII
+FROM pivot_table(['sort_data'], ['sum(amt)', 'max(amt)'], ['region'], ['yr'], [], values_axis := 'rows', sort := ['"region" desc'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+West	max(amt)	30	2	NULL
+West	sum(amt)	30	3	NULL
+North	max(amt)	40	40	NULL
+North	sum(amt)	40	40	NULL
+East	max(amt)	50	50	NULL
+East	sum(amt)	67	55	NULL
+NULL	max(amt)	10	12	NULL
+NULL	sum(amt)	10	12	NULL
+
+# rows=1 columns=1 values=2 values_axis=rows, sort by a calculated column (NULL)
+query IIIII
+FROM pivot_table(['sort_data'], ['sum(amt)', 'max(amt)'], ['region'], ['yr'], [], values_axis := 'rows', sort := ['"NULL" desc'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+NULL	max(amt)	10	12	NULL
+NULL	sum(amt)	10	12	NULL
+East	max(amt)	50	50	NULL
+East	sum(amt)	67	55	NULL
+North	max(amt)	40	40	NULL
+North	sum(amt)	40	40	NULL
+West	max(amt)	30	2	NULL
+West	sum(amt)	30	3	NULL
+
+# rows=1 columns=1 values=2 values_axis=rows, sort by value_names, then a calculated column
+query IIIII
+FROM pivot_table(['sort_data'], ['sum(amt)', 'max(amt)'], ['region'], ['yr'], [], values_axis := 'rows', sort := ['value_names desc', '"2022" desc nulls first'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+East	sum(amt)	67	55	NULL
+East	max(amt)	50	50	NULL
+North	sum(amt)	40	40	NULL
+North	max(amt)	40	40	NULL
+West	sum(amt)	30	3	NULL
+West	max(amt)	30	2	NULL
+NULL	sum(amt)	10	12	NULL
+NULL	max(amt)	10	12	NULL
+
+# rows=2 columns=1 values=0 values_axis=columns, sort := [] (default order)
+query IIIII
+FROM pivot_table(['sort_data'], [], ['region', 'product'], ['yr'], [], values_axis := 'columns', sort := [], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+NULL	Anvil	0	1	0
+NULL	Cog	1	0	0
+East	NULL	1	0	0
+East	Anvil	1	0	0
+East	Bolt	1	1	0
+East	Cog	0	1	0
+North	Bolt	1	0	0
+North	Cog	0	1	0
+West	Anvil	1	1	0
+West	Bolt	0	1	0
+West	Cog	0	0	1
+
+# rows=2 columns=1 values=0 values_axis=columns, sort by a row field
+query IIIII
+FROM pivot_table(['sort_data'], [], ['region', 'product'], ['yr'], [], values_axis := 'columns', sort := ['"product" desc'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+NULL	Cog	1	0	0
+East	Cog	0	1	0
+North	Cog	0	1	0
+West	Cog	0	0	1
+East	Bolt	1	1	0
+North	Bolt	1	0	0
+West	Bolt	0	1	0
+NULL	Anvil	0	1	0
+East	Anvil	1	0	0
+West	Anvil	1	1	0
+East	NULL	1	0	0
+
+# rows=2 columns=1 values=0 values_axis=columns, sort by a calculated column (NULL)
+query IIIII
+FROM pivot_table(['sort_data'], [], ['region', 'product'], ['yr'], [], values_axis := 'columns', sort := ['"NULL" desc'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+West	Cog	0	0	1
+NULL	Anvil	0	1	0
+NULL	Cog	1	0	0
+East	NULL	1	0	0
+East	Anvil	1	0	0
+East	Bolt	1	1	0
+East	Cog	0	1	0
+North	Bolt	1	0	0
+North	Cog	0	1	0
+West	Anvil	1	1	0
+West	Bolt	0	1	0
+
+# rows=2 columns=1 values=0 values_axis=columns, sort by a calculated column, then a row field
+query IIIII
+FROM pivot_table(['sort_data'], [], ['region', 'product'], ['yr'], [], values_axis := 'columns', sort := ['"2022" desc nulls first', 'region'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+East	NULL	1	0	0
+East	Anvil	1	0	0
+East	Bolt	1	1	0
+North	Bolt	1	0	0
+West	Anvil	1	1	0
+NULL	Cog	1	0	0
+East	Cog	0	1	0
+North	Cog	0	1	0
+West	Bolt	0	1	0
+West	Cog	0	0	1
+NULL	Anvil	0	1	0
+
+# rows=2 columns=1 values=1 values_axis=columns, sort := [] (default order)
+query IIIII
+FROM pivot_table(['sort_data'], ['sum(amt)'], ['region', 'product'], ['yr'], [], values_axis := 'columns', sort := [], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+NULL	Anvil	NULL	12	NULL
+NULL	Cog	10	NULL	NULL
+East	NULL	7	NULL	NULL
+East	Anvil	10	NULL	NULL
+East	Bolt	50	50	NULL
+East	Cog	NULL	5	NULL
+North	Bolt	40	NULL	NULL
+North	Cog	NULL	40	NULL
+West	Anvil	30	2	NULL
+West	Bolt	NULL	1	NULL
+West	Cog	NULL	NULL	NULL
+
+# rows=2 columns=1 values=1 values_axis=columns, sort by a row field
+query IIIII
+FROM pivot_table(['sort_data'], ['sum(amt)'], ['region', 'product'], ['yr'], [], values_axis := 'columns', sort := ['"product" desc'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+NULL	Cog	10	NULL	NULL
+East	Cog	NULL	5	NULL
+North	Cog	NULL	40	NULL
+West	Cog	NULL	NULL	NULL
+East	Bolt	50	50	NULL
+North	Bolt	40	NULL	NULL
+West	Bolt	NULL	1	NULL
+NULL	Anvil	NULL	12	NULL
+East	Anvil	10	NULL	NULL
+West	Anvil	30	2	NULL
+East	NULL	7	NULL	NULL
+
+# rows=2 columns=1 values=1 values_axis=columns, sort by a calculated column (NULL)
+query IIIII
+FROM pivot_table(['sort_data'], ['sum(amt)'], ['region', 'product'], ['yr'], [], values_axis := 'columns', sort := ['"NULL" desc'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+NULL	Anvil	NULL	12	NULL
+NULL	Cog	10	NULL	NULL
+East	NULL	7	NULL	NULL
+East	Anvil	10	NULL	NULL
+East	Bolt	50	50	NULL
+East	Cog	NULL	5	NULL
+North	Bolt	40	NULL	NULL
+North	Cog	NULL	40	NULL
+West	Anvil	30	2	NULL
+West	Bolt	NULL	1	NULL
+West	Cog	NULL	NULL	NULL
+
+# rows=2 columns=1 values=1 values_axis=columns, sort by a calculated column, then a row field
+query IIIII
+FROM pivot_table(['sort_data'], ['sum(amt)'], ['region', 'product'], ['yr'], [], values_axis := 'columns', sort := ['"2022" desc nulls first', 'region'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+East	Cog	NULL	5	NULL
+North	Cog	NULL	40	NULL
+West	Bolt	NULL	1	NULL
+West	Cog	NULL	NULL	NULL
+NULL	Anvil	NULL	12	NULL
+East	Bolt	50	50	NULL
+North	Bolt	40	NULL	NULL
+West	Anvil	30	2	NULL
+East	Anvil	10	NULL	NULL
+NULL	Cog	10	NULL	NULL
+East	NULL	7	NULL	NULL
+
+# rows=2 columns=1 values=1 values_axis=rows, sort := [] (default order)
+query IIIIII
+FROM pivot_table(['sort_data'], ['sum(amt)'], ['region', 'product'], ['yr'], [], values_axis := 'rows', sort := [], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+NULL	Anvil	sum(amt)	NULL	12	NULL
+NULL	Cog	sum(amt)	10	NULL	NULL
+East	NULL	sum(amt)	7	NULL	NULL
+East	Anvil	sum(amt)	10	NULL	NULL
+East	Bolt	sum(amt)	50	50	NULL
+East	Cog	sum(amt)	NULL	5	NULL
+North	Bolt	sum(amt)	40	NULL	NULL
+North	Cog	sum(amt)	NULL	40	NULL
+West	Anvil	sum(amt)	30	2	NULL
+West	Bolt	sum(amt)	NULL	1	NULL
+West	Cog	sum(amt)	NULL	NULL	NULL
+
+# rows=2 columns=1 values=1 values_axis=rows, sort by a row field
+query IIIIII
+FROM pivot_table(['sort_data'], ['sum(amt)'], ['region', 'product'], ['yr'], [], values_axis := 'rows', sort := ['"product" desc'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+NULL	Cog	sum(amt)	10	NULL	NULL
+East	Cog	sum(amt)	NULL	5	NULL
+North	Cog	sum(amt)	NULL	40	NULL
+West	Cog	sum(amt)	NULL	NULL	NULL
+East	Bolt	sum(amt)	50	50	NULL
+North	Bolt	sum(amt)	40	NULL	NULL
+West	Bolt	sum(amt)	NULL	1	NULL
+NULL	Anvil	sum(amt)	NULL	12	NULL
+East	Anvil	sum(amt)	10	NULL	NULL
+West	Anvil	sum(amt)	30	2	NULL
+East	NULL	sum(amt)	7	NULL	NULL
+
+# rows=2 columns=1 values=1 values_axis=rows, sort by a calculated column (NULL)
+query IIIIII
+FROM pivot_table(['sort_data'], ['sum(amt)'], ['region', 'product'], ['yr'], [], values_axis := 'rows', sort := ['"NULL" desc'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+NULL	Anvil	sum(amt)	NULL	12	NULL
+NULL	Cog	sum(amt)	10	NULL	NULL
+East	NULL	sum(amt)	7	NULL	NULL
+East	Anvil	sum(amt)	10	NULL	NULL
+East	Bolt	sum(amt)	50	50	NULL
+East	Cog	sum(amt)	NULL	5	NULL
+North	Bolt	sum(amt)	40	NULL	NULL
+North	Cog	sum(amt)	NULL	40	NULL
+West	Anvil	sum(amt)	30	2	NULL
+West	Bolt	sum(amt)	NULL	1	NULL
+West	Cog	sum(amt)	NULL	NULL	NULL
+
+# rows=2 columns=1 values=1 values_axis=rows, sort by value_names, then a calculated column
+query IIIIII
+FROM pivot_table(['sort_data'], ['sum(amt)'], ['region', 'product'], ['yr'], [], values_axis := 'rows', sort := ['value_names desc', '"2022" desc nulls first'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+NULL	Anvil	sum(amt)	NULL	12	NULL
+East	Cog	sum(amt)	NULL	5	NULL
+North	Cog	sum(amt)	NULL	40	NULL
+West	Bolt	sum(amt)	NULL	1	NULL
+West	Cog	sum(amt)	NULL	NULL	NULL
+East	Bolt	sum(amt)	50	50	NULL
+North	Bolt	sum(amt)	40	NULL	NULL
+West	Anvil	sum(amt)	30	2	NULL
+NULL	Cog	sum(amt)	10	NULL	NULL
+East	Anvil	sum(amt)	10	NULL	NULL
+East	NULL	sum(amt)	7	NULL	NULL
+
+# rows=2 columns=1 values=2 values_axis=columns, sort := [] (default order)
+query IIIIIIII
+FROM pivot_table(['sort_data'], ['sum(amt)', 'max(amt)'], ['region', 'product'], ['yr'], [], values_axis := 'columns', sort := [], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+NULL	Anvil	NULL	NULL	12	12	NULL	NULL
+NULL	Cog	10	10	NULL	NULL	NULL	NULL
+East	NULL	7	7	NULL	NULL	NULL	NULL
+East	Anvil	10	10	NULL	NULL	NULL	NULL
+East	Bolt	50	50	50	50	NULL	NULL
+East	Cog	NULL	NULL	5	5	NULL	NULL
+North	Bolt	40	40	NULL	NULL	NULL	NULL
+North	Cog	NULL	NULL	40	40	NULL	NULL
+West	Anvil	30	30	2	2	NULL	NULL
+West	Bolt	NULL	NULL	1	1	NULL	NULL
+West	Cog	NULL	NULL	NULL	NULL	NULL	NULL
+
+# rows=2 columns=1 values=2 values_axis=columns, sort by a row field
+query IIIIIIII
+FROM pivot_table(['sort_data'], ['sum(amt)', 'max(amt)'], ['region', 'product'], ['yr'], [], values_axis := 'columns', sort := ['"product" desc'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+NULL	Cog	10	10	NULL	NULL	NULL	NULL
+East	Cog	NULL	NULL	5	5	NULL	NULL
+North	Cog	NULL	NULL	40	40	NULL	NULL
+West	Cog	NULL	NULL	NULL	NULL	NULL	NULL
+East	Bolt	50	50	50	50	NULL	NULL
+North	Bolt	40	40	NULL	NULL	NULL	NULL
+West	Bolt	NULL	NULL	1	1	NULL	NULL
+NULL	Anvil	NULL	NULL	12	12	NULL	NULL
+East	Anvil	10	10	NULL	NULL	NULL	NULL
+West	Anvil	30	30	2	2	NULL	NULL
+East	NULL	7	7	NULL	NULL	NULL	NULL
+
+# rows=2 columns=1 values=2 values_axis=columns, sort by a calculated column (NULL_max(amt))
+query IIIIIIII
+FROM pivot_table(['sort_data'], ['sum(amt)', 'max(amt)'], ['region', 'product'], ['yr'], [], values_axis := 'columns', sort := ['"NULL_max(amt)" desc'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+NULL	Anvil	NULL	NULL	12	12	NULL	NULL
+NULL	Cog	10	10	NULL	NULL	NULL	NULL
+East	NULL	7	7	NULL	NULL	NULL	NULL
+East	Anvil	10	10	NULL	NULL	NULL	NULL
+East	Bolt	50	50	50	50	NULL	NULL
+East	Cog	NULL	NULL	5	5	NULL	NULL
+North	Bolt	40	40	NULL	NULL	NULL	NULL
+North	Cog	NULL	NULL	40	40	NULL	NULL
+West	Anvil	30	30	2	2	NULL	NULL
+West	Bolt	NULL	NULL	1	1	NULL	NULL
+West	Cog	NULL	NULL	NULL	NULL	NULL	NULL
+
+# rows=2 columns=1 values=2 values_axis=columns, sort by a calculated column, then a row field
+query IIIIIIII
+FROM pivot_table(['sort_data'], ['sum(amt)', 'max(amt)'], ['region', 'product'], ['yr'], [], values_axis := 'columns', sort := ['"2022_sum(amt)" desc nulls first', 'region'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+East	Cog	NULL	NULL	5	5	NULL	NULL
+North	Cog	NULL	NULL	40	40	NULL	NULL
+West	Bolt	NULL	NULL	1	1	NULL	NULL
+West	Cog	NULL	NULL	NULL	NULL	NULL	NULL
+NULL	Anvil	NULL	NULL	12	12	NULL	NULL
+East	Bolt	50	50	50	50	NULL	NULL
+North	Bolt	40	40	NULL	NULL	NULL	NULL
+West	Anvil	30	30	2	2	NULL	NULL
+East	Anvil	10	10	NULL	NULL	NULL	NULL
+NULL	Cog	10	10	NULL	NULL	NULL	NULL
+East	NULL	7	7	NULL	NULL	NULL	NULL
+
+# rows=2 columns=1 values=2 values_axis=rows, sort := [] (default order)
+query IIIIII
+FROM pivot_table(['sort_data'], ['sum(amt)', 'max(amt)'], ['region', 'product'], ['yr'], [], values_axis := 'rows', sort := [], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+NULL	Anvil	max(amt)	NULL	12	NULL
+NULL	Anvil	sum(amt)	NULL	12	NULL
+NULL	Cog	max(amt)	10	NULL	NULL
+NULL	Cog	sum(amt)	10	NULL	NULL
+East	NULL	max(amt)	7	NULL	NULL
+East	NULL	sum(amt)	7	NULL	NULL
+East	Anvil	max(amt)	10	NULL	NULL
+East	Anvil	sum(amt)	10	NULL	NULL
+East	Bolt	max(amt)	50	50	NULL
+East	Bolt	sum(amt)	50	50	NULL
+East	Cog	max(amt)	NULL	5	NULL
+East	Cog	sum(amt)	NULL	5	NULL
+North	Bolt	max(amt)	40	NULL	NULL
+North	Bolt	sum(amt)	40	NULL	NULL
+North	Cog	max(amt)	NULL	40	NULL
+North	Cog	sum(amt)	NULL	40	NULL
+West	Anvil	max(amt)	30	2	NULL
+West	Anvil	sum(amt)	30	2	NULL
+West	Bolt	max(amt)	NULL	1	NULL
+West	Bolt	sum(amt)	NULL	1	NULL
+West	Cog	max(amt)	NULL	NULL	NULL
+West	Cog	sum(amt)	NULL	NULL	NULL
+
+# rows=2 columns=1 values=2 values_axis=rows, sort by a row field
+query IIIIII
+FROM pivot_table(['sort_data'], ['sum(amt)', 'max(amt)'], ['region', 'product'], ['yr'], [], values_axis := 'rows', sort := ['"product" desc'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+NULL	Cog	max(amt)	10	NULL	NULL
+NULL	Cog	sum(amt)	10	NULL	NULL
+East	Cog	max(amt)	NULL	5	NULL
+East	Cog	sum(amt)	NULL	5	NULL
+North	Cog	max(amt)	NULL	40	NULL
+North	Cog	sum(amt)	NULL	40	NULL
+West	Cog	max(amt)	NULL	NULL	NULL
+West	Cog	sum(amt)	NULL	NULL	NULL
+East	Bolt	max(amt)	50	50	NULL
+East	Bolt	sum(amt)	50	50	NULL
+North	Bolt	max(amt)	40	NULL	NULL
+North	Bolt	sum(amt)	40	NULL	NULL
+West	Bolt	max(amt)	NULL	1	NULL
+West	Bolt	sum(amt)	NULL	1	NULL
+NULL	Anvil	max(amt)	NULL	12	NULL
+NULL	Anvil	sum(amt)	NULL	12	NULL
+East	Anvil	max(amt)	10	NULL	NULL
+East	Anvil	sum(amt)	10	NULL	NULL
+West	Anvil	max(amt)	30	2	NULL
+West	Anvil	sum(amt)	30	2	NULL
+East	NULL	max(amt)	7	NULL	NULL
+East	NULL	sum(amt)	7	NULL	NULL
+
+# rows=2 columns=1 values=2 values_axis=rows, sort by a calculated column (NULL)
+query IIIIII
+FROM pivot_table(['sort_data'], ['sum(amt)', 'max(amt)'], ['region', 'product'], ['yr'], [], values_axis := 'rows', sort := ['"NULL" desc'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+NULL	Anvil	max(amt)	NULL	12	NULL
+NULL	Anvil	sum(amt)	NULL	12	NULL
+NULL	Cog	max(amt)	10	NULL	NULL
+NULL	Cog	sum(amt)	10	NULL	NULL
+East	NULL	max(amt)	7	NULL	NULL
+East	NULL	sum(amt)	7	NULL	NULL
+East	Anvil	max(amt)	10	NULL	NULL
+East	Anvil	sum(amt)	10	NULL	NULL
+East	Bolt	max(amt)	50	50	NULL
+East	Bolt	sum(amt)	50	50	NULL
+East	Cog	max(amt)	NULL	5	NULL
+East	Cog	sum(amt)	NULL	5	NULL
+North	Bolt	max(amt)	40	NULL	NULL
+North	Bolt	sum(amt)	40	NULL	NULL
+North	Cog	max(amt)	NULL	40	NULL
+North	Cog	sum(amt)	NULL	40	NULL
+West	Anvil	max(amt)	30	2	NULL
+West	Anvil	sum(amt)	30	2	NULL
+West	Bolt	max(amt)	NULL	1	NULL
+West	Bolt	sum(amt)	NULL	1	NULL
+West	Cog	max(amt)	NULL	NULL	NULL
+West	Cog	sum(amt)	NULL	NULL	NULL
+
+# rows=2 columns=1 values=2 values_axis=rows, sort by value_names, then a calculated column
+query IIIIII
+FROM pivot_table(['sort_data'], ['sum(amt)', 'max(amt)'], ['region', 'product'], ['yr'], [], values_axis := 'rows', sort := ['value_names desc', '"2022" desc nulls first'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+NULL	Anvil	sum(amt)	NULL	12	NULL
+NULL	Anvil	max(amt)	NULL	12	NULL
+East	Cog	sum(amt)	NULL	5	NULL
+East	Cog	max(amt)	NULL	5	NULL
+North	Cog	sum(amt)	NULL	40	NULL
+North	Cog	max(amt)	NULL	40	NULL
+West	Bolt	sum(amt)	NULL	1	NULL
+West	Bolt	max(amt)	NULL	1	NULL
+West	Cog	sum(amt)	NULL	NULL	NULL
+West	Cog	max(amt)	NULL	NULL	NULL
+East	Bolt	sum(amt)	50	50	NULL
+East	Bolt	max(amt)	50	50	NULL
+North	Bolt	sum(amt)	40	NULL	NULL
+North	Bolt	max(amt)	40	NULL	NULL
+West	Anvil	sum(amt)	30	2	NULL
+West	Anvil	max(amt)	30	2	NULL
+NULL	Cog	sum(amt)	10	NULL	NULL
+NULL	Cog	max(amt)	10	NULL	NULL
+East	Anvil	sum(amt)	10	NULL	NULL
+East	Anvil	max(amt)	10	NULL	NULL
+East	NULL	sum(amt)	7	NULL	NULL
+East	NULL	max(amt)	7	NULL	NULL
+
+statement ok
+SET VARIABLE pivot_table_column_values = pivot_table_column_values(['sort_data'], ['yr', 'channel'], [])
+
+# rows=0 columns=2 values=0 values_axis=columns, sort := [] (default order)
+query IIIIII
+FROM pivot_table(['sort_data'], [], [], ['yr', 'channel'], [], values_axis := 'columns', sort := [], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+1	3	2	2	4	1
+
+# rows=0 columns=2 values=0 values_axis=columns, sort by a calculated column (NULL_Web)
+query IIIIII
+FROM pivot_table(['sort_data'], [], [], ['yr', 'channel'], [], values_axis := 'columns', sort := ['"NULL_Web" desc'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+1	3	2	2	4	1
+
+# rows=0 columns=2 values=0 values_axis=columns, sort by an expression, then a calculated column
+query IIIIII
+FROM pivot_table(['sort_data'], [], [], ['yr', 'channel'], [], values_axis := 'columns', sort := ['"2022_NULL" % 3', '"NULL_Web" desc'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+1	3	2	2	4	1
+
+# rows=0 columns=2 values=1 values_axis=columns, sort := [] (default order)
+query IIIIII
+FROM pivot_table(['sort_data'], ['sum(amt)'], [], ['yr', 'channel'], [], values_axis := 'columns', sort := [], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+40	67	40	42	68	NULL
+
+# rows=0 columns=2 values=1 values_axis=columns, sort by a calculated column (NULL_Web)
+query IIIIII
+FROM pivot_table(['sort_data'], ['sum(amt)'], [], ['yr', 'channel'], [], values_axis := 'columns', sort := ['"NULL_Web" desc'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+40	67	40	42	68	NULL
+
+# rows=0 columns=2 values=1 values_axis=columns, sort by an expression, then a calculated column
+query IIIIII
+FROM pivot_table(['sort_data'], ['sum(amt)'], [], ['yr', 'channel'], [], values_axis := 'columns', sort := ['"2022_NULL" % 3', '"NULL_Web" desc'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+40	67	40	42	68	NULL
+
+# rows=0 columns=2 values=1 values_axis=rows, sort := [] (default order)
+query IIIIIII
+FROM pivot_table(['sort_data'], ['sum(amt)'], [], ['yr', 'channel'], [], values_axis := 'rows', sort := [], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+sum(amt)	40	67	40	42	68	NULL
+
+# rows=0 columns=2 values=1 values_axis=rows, sort by a calculated column (NULL_Web)
+query IIIIIII
+FROM pivot_table(['sort_data'], ['sum(amt)'], [], ['yr', 'channel'], [], values_axis := 'rows', sort := ['"NULL_Web" desc'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+sum(amt)	40	67	40	42	68	NULL
+
+# rows=0 columns=2 values=1 values_axis=rows, sort by value_names, then a calculated column
+query IIIIIII
+FROM pivot_table(['sort_data'], ['sum(amt)'], [], ['yr', 'channel'], [], values_axis := 'rows', sort := ['value_names desc', '"2022_NULL" desc nulls first'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+sum(amt)	40	67	40	42	68	NULL
+
+# rows=0 columns=2 values=2 values_axis=columns, sort := [] (default order)
+query IIIIIIIIIIII
+FROM pivot_table(['sort_data'], ['sum(amt)', 'max(amt)'], [], ['yr', 'channel'], [], values_axis := 'columns', sort := [], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+40	40	67	50	40	30	42	40	68	50	NULL	NULL
+
+# rows=0 columns=2 values=2 values_axis=columns, sort by a calculated column (NULL_Web_max(amt))
+query IIIIIIIIIIII
+FROM pivot_table(['sort_data'], ['sum(amt)', 'max(amt)'], [], ['yr', 'channel'], [], values_axis := 'columns', sort := ['"NULL_Web_max(amt)" desc'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+40	40	67	50	40	30	42	40	68	50	NULL	NULL
+
+# rows=0 columns=2 values=2 values_axis=columns, sort by an expression, then a calculated column
+query IIIIIIIIIIII
+FROM pivot_table(['sort_data'], ['sum(amt)', 'max(amt)'], [], ['yr', 'channel'], [], values_axis := 'columns', sort := ['"2022_NULL_sum(amt)" % 3', '"NULL_Web_max(amt)" desc'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+40	40	67	50	40	30	42	40	68	50	NULL	NULL
+
+# rows=0 columns=2 values=2 values_axis=rows, sort := [] (default order)
+query IIIIIII
+FROM pivot_table(['sort_data'], ['sum(amt)', 'max(amt)'], [], ['yr', 'channel'], [], values_axis := 'rows', sort := [], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+max(amt)	40	50	30	40	50	NULL
+sum(amt)	40	67	40	42	68	NULL
+
+# rows=0 columns=2 values=2 values_axis=rows, sort by a calculated column (NULL_Web)
+query IIIIIII
+FROM pivot_table(['sort_data'], ['sum(amt)', 'max(amt)'], [], ['yr', 'channel'], [], values_axis := 'rows', sort := ['"NULL_Web" desc'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+max(amt)	40	50	30	40	50	NULL
+sum(amt)	40	67	40	42	68	NULL
+
+# rows=0 columns=2 values=2 values_axis=rows, sort by value_names, then a calculated column
+query IIIIIII
+FROM pivot_table(['sort_data'], ['sum(amt)', 'max(amt)'], [], ['yr', 'channel'], [], values_axis := 'rows', sort := ['value_names desc', '"2022_NULL" desc nulls first'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+sum(amt)	40	67	40	42	68	NULL
+max(amt)	40	50	30	40	50	NULL
+
+# rows=1 columns=2 values=0 values_axis=columns, sort := [] (default order)
+query IIIIIII
+FROM pivot_table(['sort_data'], [], ['region'], ['yr', 'channel'], [], values_axis := 'columns', sort := [], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+NULL	0	1	0	0	1	0
+East	0	2	1	0	2	0
+North	1	0	0	1	0	0
+West	0	0	1	1	1	1
+
+# rows=1 columns=2 values=0 values_axis=columns, sort by a row field
+query IIIIIII
+FROM pivot_table(['sort_data'], [], ['region'], ['yr', 'channel'], [], values_axis := 'columns', sort := ['"region" desc'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+West	0	0	1	1	1	1
+North	1	0	0	1	0	0
+East	0	2	1	0	2	0
+NULL	0	1	0	0	1	0
+
+# rows=1 columns=2 values=0 values_axis=columns, sort by a calculated column (NULL_Web)
+query IIIIIII
+FROM pivot_table(['sort_data'], [], ['region'], ['yr', 'channel'], [], values_axis := 'columns', sort := ['"NULL_Web" desc'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+West	0	0	1	1	1	1
+NULL	0	1	0	0	1	0
+East	0	2	1	0	2	0
+North	1	0	0	1	0	0
+
+# rows=1 columns=2 values=0 values_axis=columns, sort by a calculated column, then a row field
+query IIIIIII
+FROM pivot_table(['sort_data'], [], ['region'], ['yr', 'channel'], [], values_axis := 'columns', sort := ['"2022_NULL" desc nulls first', 'region'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+North	1	0	0	1	0	0
+East	0	2	1	0	2	0
+West	0	0	1	1	1	1
+NULL	0	1	0	0	1	0
+
+# rows=1 columns=2 values=1 values_axis=columns, sort := [] (default order)
+query IIIIIII
+FROM pivot_table(['sort_data'], ['sum(amt)'], ['region'], ['yr', 'channel'], [], values_axis := 'columns', sort := [], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+NULL	NULL	10	NULL	NULL	12	NULL
+East	NULL	57	10	NULL	55	NULL
+North	40	NULL	NULL	40	NULL	NULL
+West	NULL	NULL	30	2	1	NULL
+
+# rows=1 columns=2 values=1 values_axis=columns, sort by a row field
+query IIIIIII
+FROM pivot_table(['sort_data'], ['sum(amt)'], ['region'], ['yr', 'channel'], [], values_axis := 'columns', sort := ['"region" desc'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+West	NULL	NULL	30	2	1	NULL
+North	40	NULL	NULL	40	NULL	NULL
+East	NULL	57	10	NULL	55	NULL
+NULL	NULL	10	NULL	NULL	12	NULL
+
+# rows=1 columns=2 values=1 values_axis=columns, sort by a calculated column (NULL_Web)
+query IIIIIII
+FROM pivot_table(['sort_data'], ['sum(amt)'], ['region'], ['yr', 'channel'], [], values_axis := 'columns', sort := ['"NULL_Web" desc'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+NULL	NULL	10	NULL	NULL	12	NULL
+East	NULL	57	10	NULL	55	NULL
+North	40	NULL	NULL	40	NULL	NULL
+West	NULL	NULL	30	2	1	NULL
+
+# rows=1 columns=2 values=1 values_axis=columns, sort by a calculated column, then a row field
+query IIIIIII
+FROM pivot_table(['sort_data'], ['sum(amt)'], ['region'], ['yr', 'channel'], [], values_axis := 'columns', sort := ['"2022_NULL" desc nulls first', 'region'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+East	NULL	57	10	NULL	55	NULL
+West	NULL	NULL	30	2	1	NULL
+NULL	NULL	10	NULL	NULL	12	NULL
+North	40	NULL	NULL	40	NULL	NULL
+
+# rows=1 columns=2 values=1 values_axis=rows, sort := [] (default order)
+query IIIIIIII
+FROM pivot_table(['sort_data'], ['sum(amt)'], ['region'], ['yr', 'channel'], [], values_axis := 'rows', sort := [], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+NULL	sum(amt)	NULL	10	NULL	NULL	12	NULL
+East	sum(amt)	NULL	57	10	NULL	55	NULL
+North	sum(amt)	40	NULL	NULL	40	NULL	NULL
+West	sum(amt)	NULL	NULL	30	2	1	NULL
+
+# rows=1 columns=2 values=1 values_axis=rows, sort by a row field
+query IIIIIIII
+FROM pivot_table(['sort_data'], ['sum(amt)'], ['region'], ['yr', 'channel'], [], values_axis := 'rows', sort := ['"region" desc'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+West	sum(amt)	NULL	NULL	30	2	1	NULL
+North	sum(amt)	40	NULL	NULL	40	NULL	NULL
+East	sum(amt)	NULL	57	10	NULL	55	NULL
+NULL	sum(amt)	NULL	10	NULL	NULL	12	NULL
+
+# rows=1 columns=2 values=1 values_axis=rows, sort by a calculated column (NULL_Web)
+query IIIIIIII
+FROM pivot_table(['sort_data'], ['sum(amt)'], ['region'], ['yr', 'channel'], [], values_axis := 'rows', sort := ['"NULL_Web" desc'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+NULL	sum(amt)	NULL	10	NULL	NULL	12	NULL
+East	sum(amt)	NULL	57	10	NULL	55	NULL
+North	sum(amt)	40	NULL	NULL	40	NULL	NULL
+West	sum(amt)	NULL	NULL	30	2	1	NULL
+
+# rows=1 columns=2 values=1 values_axis=rows, sort by value_names, then a calculated column
+query IIIIIIII
+FROM pivot_table(['sort_data'], ['sum(amt)'], ['region'], ['yr', 'channel'], [], values_axis := 'rows', sort := ['value_names desc', '"2022_NULL" desc nulls first'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+NULL	sum(amt)	NULL	10	NULL	NULL	12	NULL
+East	sum(amt)	NULL	57	10	NULL	55	NULL
+West	sum(amt)	NULL	NULL	30	2	1	NULL
+North	sum(amt)	40	NULL	NULL	40	NULL	NULL
+
+# rows=1 columns=2 values=2 values_axis=columns, sort := [] (default order)
+query IIIIIIIIIIIII
+FROM pivot_table(['sort_data'], ['sum(amt)', 'max(amt)'], ['region'], ['yr', 'channel'], [], values_axis := 'columns', sort := [], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+NULL	NULL	NULL	10	10	NULL	NULL	NULL	NULL	12	12	NULL	NULL
+East	NULL	NULL	57	50	10	10	NULL	NULL	55	50	NULL	NULL
+North	40	40	NULL	NULL	NULL	NULL	40	40	NULL	NULL	NULL	NULL
+West	NULL	NULL	NULL	NULL	30	30	2	2	1	1	NULL	NULL
+
+# rows=1 columns=2 values=2 values_axis=columns, sort by a row field
+query IIIIIIIIIIIII
+FROM pivot_table(['sort_data'], ['sum(amt)', 'max(amt)'], ['region'], ['yr', 'channel'], [], values_axis := 'columns', sort := ['"region" desc'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+West	NULL	NULL	NULL	NULL	30	30	2	2	1	1	NULL	NULL
+North	40	40	NULL	NULL	NULL	NULL	40	40	NULL	NULL	NULL	NULL
+East	NULL	NULL	57	50	10	10	NULL	NULL	55	50	NULL	NULL
+NULL	NULL	NULL	10	10	NULL	NULL	NULL	NULL	12	12	NULL	NULL
+
+# rows=1 columns=2 values=2 values_axis=columns, sort by a calculated column (NULL_Web_max(amt))
+query IIIIIIIIIIIII
+FROM pivot_table(['sort_data'], ['sum(amt)', 'max(amt)'], ['region'], ['yr', 'channel'], [], values_axis := 'columns', sort := ['"NULL_Web_max(amt)" desc'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+NULL	NULL	NULL	10	10	NULL	NULL	NULL	NULL	12	12	NULL	NULL
+East	NULL	NULL	57	50	10	10	NULL	NULL	55	50	NULL	NULL
+North	40	40	NULL	NULL	NULL	NULL	40	40	NULL	NULL	NULL	NULL
+West	NULL	NULL	NULL	NULL	30	30	2	2	1	1	NULL	NULL
+
+# rows=1 columns=2 values=2 values_axis=columns, sort by a calculated column, then a row field
+query IIIIIIIIIIIII
+FROM pivot_table(['sort_data'], ['sum(amt)', 'max(amt)'], ['region'], ['yr', 'channel'], [], values_axis := 'columns', sort := ['"2022_NULL_sum(amt)" desc nulls first', 'region'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+East	NULL	NULL	57	50	10	10	NULL	NULL	55	50	NULL	NULL
+West	NULL	NULL	NULL	NULL	30	30	2	2	1	1	NULL	NULL
+NULL	NULL	NULL	10	10	NULL	NULL	NULL	NULL	12	12	NULL	NULL
+North	40	40	NULL	NULL	NULL	NULL	40	40	NULL	NULL	NULL	NULL
+
+# rows=1 columns=2 values=2 values_axis=rows, sort := [] (default order)
+query IIIIIIII
+FROM pivot_table(['sort_data'], ['sum(amt)', 'max(amt)'], ['region'], ['yr', 'channel'], [], values_axis := 'rows', sort := [], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+NULL	max(amt)	NULL	10	NULL	NULL	12	NULL
+NULL	sum(amt)	NULL	10	NULL	NULL	12	NULL
+East	max(amt)	NULL	50	10	NULL	50	NULL
+East	sum(amt)	NULL	57	10	NULL	55	NULL
+North	max(amt)	40	NULL	NULL	40	NULL	NULL
+North	sum(amt)	40	NULL	NULL	40	NULL	NULL
+West	max(amt)	NULL	NULL	30	2	1	NULL
+West	sum(amt)	NULL	NULL	30	2	1	NULL
+
+# rows=1 columns=2 values=2 values_axis=rows, sort by a row field
+query IIIIIIII
+FROM pivot_table(['sort_data'], ['sum(amt)', 'max(amt)'], ['region'], ['yr', 'channel'], [], values_axis := 'rows', sort := ['"region" desc'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+West	max(amt)	NULL	NULL	30	2	1	NULL
+West	sum(amt)	NULL	NULL	30	2	1	NULL
+North	max(amt)	40	NULL	NULL	40	NULL	NULL
+North	sum(amt)	40	NULL	NULL	40	NULL	NULL
+East	max(amt)	NULL	50	10	NULL	50	NULL
+East	sum(amt)	NULL	57	10	NULL	55	NULL
+NULL	max(amt)	NULL	10	NULL	NULL	12	NULL
+NULL	sum(amt)	NULL	10	NULL	NULL	12	NULL
+
+# rows=1 columns=2 values=2 values_axis=rows, sort by a calculated column (NULL_Web)
+query IIIIIIII
+FROM pivot_table(['sort_data'], ['sum(amt)', 'max(amt)'], ['region'], ['yr', 'channel'], [], values_axis := 'rows', sort := ['"NULL_Web" desc'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+NULL	max(amt)	NULL	10	NULL	NULL	12	NULL
+NULL	sum(amt)	NULL	10	NULL	NULL	12	NULL
+East	max(amt)	NULL	50	10	NULL	50	NULL
+East	sum(amt)	NULL	57	10	NULL	55	NULL
+North	max(amt)	40	NULL	NULL	40	NULL	NULL
+North	sum(amt)	40	NULL	NULL	40	NULL	NULL
+West	max(amt)	NULL	NULL	30	2	1	NULL
+West	sum(amt)	NULL	NULL	30	2	1	NULL
+
+# rows=1 columns=2 values=2 values_axis=rows, sort by value_names, then a calculated column
+query IIIIIIII
+FROM pivot_table(['sort_data'], ['sum(amt)', 'max(amt)'], ['region'], ['yr', 'channel'], [], values_axis := 'rows', sort := ['value_names desc', '"2022_NULL" desc nulls first'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+NULL	sum(amt)	NULL	10	NULL	NULL	12	NULL
+NULL	max(amt)	NULL	10	NULL	NULL	12	NULL
+East	sum(amt)	NULL	57	10	NULL	55	NULL
+East	max(amt)	NULL	50	10	NULL	50	NULL
+West	sum(amt)	NULL	NULL	30	2	1	NULL
+West	max(amt)	NULL	NULL	30	2	1	NULL
+North	sum(amt)	40	NULL	NULL	40	NULL	NULL
+North	max(amt)	40	NULL	NULL	40	NULL	NULL
+
+# rows=2 columns=2 values=0 values_axis=columns, sort := [] (default order)
+query IIIIIIII
+FROM pivot_table(['sort_data'], [], ['region', 'product'], ['yr', 'channel'], [], values_axis := 'columns', sort := [], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+NULL	Anvil	0	0	0	0	1	0
+NULL	Cog	0	1	0	0	0	0
+East	NULL	0	1	0	0	0	0
+East	Anvil	0	0	1	0	0	0
+East	Bolt	0	1	0	0	1	0
+East	Cog	0	0	0	0	1	0
+North	Bolt	1	0	0	0	0	0
+North	Cog	0	0	0	1	0	0
+West	Anvil	0	0	1	1	0	0
+West	Bolt	0	0	0	0	1	0
+West	Cog	0	0	0	0	0	1
+
+# rows=2 columns=2 values=0 values_axis=columns, sort by a row field
+query IIIIIIII
+FROM pivot_table(['sort_data'], [], ['region', 'product'], ['yr', 'channel'], [], values_axis := 'columns', sort := ['"product" desc'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+NULL	Cog	0	1	0	0	0	0
+East	Cog	0	0	0	0	1	0
+North	Cog	0	0	0	1	0	0
+West	Cog	0	0	0	0	0	1
+East	Bolt	0	1	0	0	1	0
+North	Bolt	1	0	0	0	0	0
+West	Bolt	0	0	0	0	1	0
+NULL	Anvil	0	0	0	0	1	0
+East	Anvil	0	0	1	0	0	0
+West	Anvil	0	0	1	1	0	0
+East	NULL	0	1	0	0	0	0
+
+# rows=2 columns=2 values=0 values_axis=columns, sort by a calculated column (NULL_Web)
+query IIIIIIII
+FROM pivot_table(['sort_data'], [], ['region', 'product'], ['yr', 'channel'], [], values_axis := 'columns', sort := ['"NULL_Web" desc'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+West	Cog	0	0	0	0	0	1
+NULL	Anvil	0	0	0	0	1	0
+NULL	Cog	0	1	0	0	0	0
+East	NULL	0	1	0	0	0	0
+East	Anvil	0	0	1	0	0	0
+East	Bolt	0	1	0	0	1	0
+East	Cog	0	0	0	0	1	0
+North	Bolt	1	0	0	0	0	0
+North	Cog	0	0	0	1	0	0
+West	Anvil	0	0	1	1	0	0
+West	Bolt	0	0	0	0	1	0
+
+# rows=2 columns=2 values=0 values_axis=columns, sort by a calculated column, then a row field
+query IIIIIIII
+FROM pivot_table(['sort_data'], [], ['region', 'product'], ['yr', 'channel'], [], values_axis := 'columns', sort := ['"2022_NULL" desc nulls first', 'region'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+North	Bolt	1	0	0	0	0	0
+East	NULL	0	1	0	0	0	0
+East	Anvil	0	0	1	0	0	0
+East	Bolt	0	1	0	0	1	0
+East	Cog	0	0	0	0	1	0
+North	Cog	0	0	0	1	0	0
+West	Anvil	0	0	1	1	0	0
+West	Bolt	0	0	0	0	1	0
+West	Cog	0	0	0	0	0	1
+NULL	Anvil	0	0	0	0	1	0
+NULL	Cog	0	1	0	0	0	0
+
+# rows=2 columns=2 values=1 values_axis=columns, sort := [] (default order)
+query IIIIIIII
+FROM pivot_table(['sort_data'], ['sum(amt)'], ['region', 'product'], ['yr', 'channel'], [], values_axis := 'columns', sort := [], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+NULL	Anvil	NULL	NULL	NULL	NULL	12	NULL
+NULL	Cog	NULL	10	NULL	NULL	NULL	NULL
+East	NULL	NULL	7	NULL	NULL	NULL	NULL
+East	Anvil	NULL	NULL	10	NULL	NULL	NULL
+East	Bolt	NULL	50	NULL	NULL	50	NULL
+East	Cog	NULL	NULL	NULL	NULL	5	NULL
+North	Bolt	40	NULL	NULL	NULL	NULL	NULL
+North	Cog	NULL	NULL	NULL	40	NULL	NULL
+West	Anvil	NULL	NULL	30	2	NULL	NULL
+West	Bolt	NULL	NULL	NULL	NULL	1	NULL
+West	Cog	NULL	NULL	NULL	NULL	NULL	NULL
+
+# rows=2 columns=2 values=1 values_axis=columns, sort by a row field
+query IIIIIIII
+FROM pivot_table(['sort_data'], ['sum(amt)'], ['region', 'product'], ['yr', 'channel'], [], values_axis := 'columns', sort := ['"product" desc'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+NULL	Cog	NULL	10	NULL	NULL	NULL	NULL
+East	Cog	NULL	NULL	NULL	NULL	5	NULL
+North	Cog	NULL	NULL	NULL	40	NULL	NULL
+West	Cog	NULL	NULL	NULL	NULL	NULL	NULL
+East	Bolt	NULL	50	NULL	NULL	50	NULL
+North	Bolt	40	NULL	NULL	NULL	NULL	NULL
+West	Bolt	NULL	NULL	NULL	NULL	1	NULL
+NULL	Anvil	NULL	NULL	NULL	NULL	12	NULL
+East	Anvil	NULL	NULL	10	NULL	NULL	NULL
+West	Anvil	NULL	NULL	30	2	NULL	NULL
+East	NULL	NULL	7	NULL	NULL	NULL	NULL
+
+# rows=2 columns=2 values=1 values_axis=columns, sort by a calculated column (NULL_Web)
+query IIIIIIII
+FROM pivot_table(['sort_data'], ['sum(amt)'], ['region', 'product'], ['yr', 'channel'], [], values_axis := 'columns', sort := ['"NULL_Web" desc'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+NULL	Anvil	NULL	NULL	NULL	NULL	12	NULL
+NULL	Cog	NULL	10	NULL	NULL	NULL	NULL
+East	NULL	NULL	7	NULL	NULL	NULL	NULL
+East	Anvil	NULL	NULL	10	NULL	NULL	NULL
+East	Bolt	NULL	50	NULL	NULL	50	NULL
+East	Cog	NULL	NULL	NULL	NULL	5	NULL
+North	Bolt	40	NULL	NULL	NULL	NULL	NULL
+North	Cog	NULL	NULL	NULL	40	NULL	NULL
+West	Anvil	NULL	NULL	30	2	NULL	NULL
+West	Bolt	NULL	NULL	NULL	NULL	1	NULL
+West	Cog	NULL	NULL	NULL	NULL	NULL	NULL
+
+# rows=2 columns=2 values=1 values_axis=columns, sort by a calculated column, then a row field
+query IIIIIIII
+FROM pivot_table(['sort_data'], ['sum(amt)'], ['region', 'product'], ['yr', 'channel'], [], values_axis := 'columns', sort := ['"2022_NULL" desc nulls first', 'region'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+East	NULL	NULL	7	NULL	NULL	NULL	NULL
+East	Anvil	NULL	NULL	10	NULL	NULL	NULL
+East	Bolt	NULL	50	NULL	NULL	50	NULL
+East	Cog	NULL	NULL	NULL	NULL	5	NULL
+North	Cog	NULL	NULL	NULL	40	NULL	NULL
+West	Anvil	NULL	NULL	30	2	NULL	NULL
+West	Bolt	NULL	NULL	NULL	NULL	1	NULL
+West	Cog	NULL	NULL	NULL	NULL	NULL	NULL
+NULL	Anvil	NULL	NULL	NULL	NULL	12	NULL
+NULL	Cog	NULL	10	NULL	NULL	NULL	NULL
+North	Bolt	40	NULL	NULL	NULL	NULL	NULL
+
+# rows=2 columns=2 values=1 values_axis=rows, sort := [] (default order)
+query IIIIIIIII
+FROM pivot_table(['sort_data'], ['sum(amt)'], ['region', 'product'], ['yr', 'channel'], [], values_axis := 'rows', sort := [], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+NULL	Anvil	sum(amt)	NULL	NULL	NULL	NULL	12	NULL
+NULL	Cog	sum(amt)	NULL	10	NULL	NULL	NULL	NULL
+East	NULL	sum(amt)	NULL	7	NULL	NULL	NULL	NULL
+East	Anvil	sum(amt)	NULL	NULL	10	NULL	NULL	NULL
+East	Bolt	sum(amt)	NULL	50	NULL	NULL	50	NULL
+East	Cog	sum(amt)	NULL	NULL	NULL	NULL	5	NULL
+North	Bolt	sum(amt)	40	NULL	NULL	NULL	NULL	NULL
+North	Cog	sum(amt)	NULL	NULL	NULL	40	NULL	NULL
+West	Anvil	sum(amt)	NULL	NULL	30	2	NULL	NULL
+West	Bolt	sum(amt)	NULL	NULL	NULL	NULL	1	NULL
+West	Cog	sum(amt)	NULL	NULL	NULL	NULL	NULL	NULL
+
+# rows=2 columns=2 values=1 values_axis=rows, sort by a row field
+query IIIIIIIII
+FROM pivot_table(['sort_data'], ['sum(amt)'], ['region', 'product'], ['yr', 'channel'], [], values_axis := 'rows', sort := ['"product" desc'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+NULL	Cog	sum(amt)	NULL	10	NULL	NULL	NULL	NULL
+East	Cog	sum(amt)	NULL	NULL	NULL	NULL	5	NULL
+North	Cog	sum(amt)	NULL	NULL	NULL	40	NULL	NULL
+West	Cog	sum(amt)	NULL	NULL	NULL	NULL	NULL	NULL
+East	Bolt	sum(amt)	NULL	50	NULL	NULL	50	NULL
+North	Bolt	sum(amt)	40	NULL	NULL	NULL	NULL	NULL
+West	Bolt	sum(amt)	NULL	NULL	NULL	NULL	1	NULL
+NULL	Anvil	sum(amt)	NULL	NULL	NULL	NULL	12	NULL
+East	Anvil	sum(amt)	NULL	NULL	10	NULL	NULL	NULL
+West	Anvil	sum(amt)	NULL	NULL	30	2	NULL	NULL
+East	NULL	sum(amt)	NULL	7	NULL	NULL	NULL	NULL
+
+# rows=2 columns=2 values=1 values_axis=rows, sort by a calculated column (NULL_Web)
+query IIIIIIIII
+FROM pivot_table(['sort_data'], ['sum(amt)'], ['region', 'product'], ['yr', 'channel'], [], values_axis := 'rows', sort := ['"NULL_Web" desc'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+NULL	Anvil	sum(amt)	NULL	NULL	NULL	NULL	12	NULL
+NULL	Cog	sum(amt)	NULL	10	NULL	NULL	NULL	NULL
+East	NULL	sum(amt)	NULL	7	NULL	NULL	NULL	NULL
+East	Anvil	sum(amt)	NULL	NULL	10	NULL	NULL	NULL
+East	Bolt	sum(amt)	NULL	50	NULL	NULL	50	NULL
+East	Cog	sum(amt)	NULL	NULL	NULL	NULL	5	NULL
+North	Bolt	sum(amt)	40	NULL	NULL	NULL	NULL	NULL
+North	Cog	sum(amt)	NULL	NULL	NULL	40	NULL	NULL
+West	Anvil	sum(amt)	NULL	NULL	30	2	NULL	NULL
+West	Bolt	sum(amt)	NULL	NULL	NULL	NULL	1	NULL
+West	Cog	sum(amt)	NULL	NULL	NULL	NULL	NULL	NULL
+
+# rows=2 columns=2 values=1 values_axis=rows, sort by value_names, then a calculated column
+query IIIIIIIII
+FROM pivot_table(['sort_data'], ['sum(amt)'], ['region', 'product'], ['yr', 'channel'], [], values_axis := 'rows', sort := ['value_names desc', '"2022_NULL" desc nulls first'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+NULL	Anvil	sum(amt)	NULL	NULL	NULL	NULL	12	NULL
+NULL	Cog	sum(amt)	NULL	10	NULL	NULL	NULL	NULL
+East	NULL	sum(amt)	NULL	7	NULL	NULL	NULL	NULL
+East	Anvil	sum(amt)	NULL	NULL	10	NULL	NULL	NULL
+East	Bolt	sum(amt)	NULL	50	NULL	NULL	50	NULL
+East	Cog	sum(amt)	NULL	NULL	NULL	NULL	5	NULL
+North	Cog	sum(amt)	NULL	NULL	NULL	40	NULL	NULL
+West	Anvil	sum(amt)	NULL	NULL	30	2	NULL	NULL
+West	Bolt	sum(amt)	NULL	NULL	NULL	NULL	1	NULL
+West	Cog	sum(amt)	NULL	NULL	NULL	NULL	NULL	NULL
+North	Bolt	sum(amt)	40	NULL	NULL	NULL	NULL	NULL
+
+# rows=2 columns=2 values=2 values_axis=columns, sort := [] (default order)
+query IIIIIIIIIIIIII
+FROM pivot_table(['sort_data'], ['sum(amt)', 'max(amt)'], ['region', 'product'], ['yr', 'channel'], [], values_axis := 'columns', sort := [], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+NULL	Anvil	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	12	12	NULL	NULL
+NULL	Cog	NULL	NULL	10	10	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL
+East	NULL	NULL	NULL	7	7	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL
+East	Anvil	NULL	NULL	NULL	NULL	10	10	NULL	NULL	NULL	NULL	NULL	NULL
+East	Bolt	NULL	NULL	50	50	NULL	NULL	NULL	NULL	50	50	NULL	NULL
+East	Cog	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	5	5	NULL	NULL
+North	Bolt	40	40	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL
+North	Cog	NULL	NULL	NULL	NULL	NULL	NULL	40	40	NULL	NULL	NULL	NULL
+West	Anvil	NULL	NULL	NULL	NULL	30	30	2	2	NULL	NULL	NULL	NULL
+West	Bolt	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	1	1	NULL	NULL
+West	Cog	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL
+
+# rows=2 columns=2 values=2 values_axis=columns, sort by a row field
+query IIIIIIIIIIIIII
+FROM pivot_table(['sort_data'], ['sum(amt)', 'max(amt)'], ['region', 'product'], ['yr', 'channel'], [], values_axis := 'columns', sort := ['"product" desc'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+NULL	Cog	NULL	NULL	10	10	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL
+East	Cog	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	5	5	NULL	NULL
+North	Cog	NULL	NULL	NULL	NULL	NULL	NULL	40	40	NULL	NULL	NULL	NULL
+West	Cog	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL
+East	Bolt	NULL	NULL	50	50	NULL	NULL	NULL	NULL	50	50	NULL	NULL
+North	Bolt	40	40	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL
+West	Bolt	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	1	1	NULL	NULL
+NULL	Anvil	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	12	12	NULL	NULL
+East	Anvil	NULL	NULL	NULL	NULL	10	10	NULL	NULL	NULL	NULL	NULL	NULL
+West	Anvil	NULL	NULL	NULL	NULL	30	30	2	2	NULL	NULL	NULL	NULL
+East	NULL	NULL	NULL	7	7	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL
+
+# rows=2 columns=2 values=2 values_axis=columns, sort by a calculated column (NULL_Web_max(amt))
+query IIIIIIIIIIIIII
+FROM pivot_table(['sort_data'], ['sum(amt)', 'max(amt)'], ['region', 'product'], ['yr', 'channel'], [], values_axis := 'columns', sort := ['"NULL_Web_max(amt)" desc'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+NULL	Anvil	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	12	12	NULL	NULL
+NULL	Cog	NULL	NULL	10	10	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL
+East	NULL	NULL	NULL	7	7	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL
+East	Anvil	NULL	NULL	NULL	NULL	10	10	NULL	NULL	NULL	NULL	NULL	NULL
+East	Bolt	NULL	NULL	50	50	NULL	NULL	NULL	NULL	50	50	NULL	NULL
+East	Cog	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	5	5	NULL	NULL
+North	Bolt	40	40	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL
+North	Cog	NULL	NULL	NULL	NULL	NULL	NULL	40	40	NULL	NULL	NULL	NULL
+West	Anvil	NULL	NULL	NULL	NULL	30	30	2	2	NULL	NULL	NULL	NULL
+West	Bolt	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	1	1	NULL	NULL
+West	Cog	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL
+
+# rows=2 columns=2 values=2 values_axis=columns, sort by a calculated column, then a row field
+query IIIIIIIIIIIIII
+FROM pivot_table(['sort_data'], ['sum(amt)', 'max(amt)'], ['region', 'product'], ['yr', 'channel'], [], values_axis := 'columns', sort := ['"2022_NULL_sum(amt)" desc nulls first', 'region'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+East	NULL	NULL	NULL	7	7	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL
+East	Anvil	NULL	NULL	NULL	NULL	10	10	NULL	NULL	NULL	NULL	NULL	NULL
+East	Bolt	NULL	NULL	50	50	NULL	NULL	NULL	NULL	50	50	NULL	NULL
+East	Cog	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	5	5	NULL	NULL
+North	Cog	NULL	NULL	NULL	NULL	NULL	NULL	40	40	NULL	NULL	NULL	NULL
+West	Anvil	NULL	NULL	NULL	NULL	30	30	2	2	NULL	NULL	NULL	NULL
+West	Bolt	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	1	1	NULL	NULL
+West	Cog	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL
+NULL	Anvil	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	12	12	NULL	NULL
+NULL	Cog	NULL	NULL	10	10	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL
+North	Bolt	40	40	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL
+
+# rows=2 columns=2 values=2 values_axis=rows, sort := [] (default order)
+query IIIIIIIII
+FROM pivot_table(['sort_data'], ['sum(amt)', 'max(amt)'], ['region', 'product'], ['yr', 'channel'], [], values_axis := 'rows', sort := [], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+NULL	Anvil	max(amt)	NULL	NULL	NULL	NULL	12	NULL
+NULL	Anvil	sum(amt)	NULL	NULL	NULL	NULL	12	NULL
+NULL	Cog	max(amt)	NULL	10	NULL	NULL	NULL	NULL
+NULL	Cog	sum(amt)	NULL	10	NULL	NULL	NULL	NULL
+East	NULL	max(amt)	NULL	7	NULL	NULL	NULL	NULL
+East	NULL	sum(amt)	NULL	7	NULL	NULL	NULL	NULL
+East	Anvil	max(amt)	NULL	NULL	10	NULL	NULL	NULL
+East	Anvil	sum(amt)	NULL	NULL	10	NULL	NULL	NULL
+East	Bolt	max(amt)	NULL	50	NULL	NULL	50	NULL
+East	Bolt	sum(amt)	NULL	50	NULL	NULL	50	NULL
+East	Cog	max(amt)	NULL	NULL	NULL	NULL	5	NULL
+East	Cog	sum(amt)	NULL	NULL	NULL	NULL	5	NULL
+North	Bolt	max(amt)	40	NULL	NULL	NULL	NULL	NULL
+North	Bolt	sum(amt)	40	NULL	NULL	NULL	NULL	NULL
+North	Cog	max(amt)	NULL	NULL	NULL	40	NULL	NULL
+North	Cog	sum(amt)	NULL	NULL	NULL	40	NULL	NULL
+West	Anvil	max(amt)	NULL	NULL	30	2	NULL	NULL
+West	Anvil	sum(amt)	NULL	NULL	30	2	NULL	NULL
+West	Bolt	max(amt)	NULL	NULL	NULL	NULL	1	NULL
+West	Bolt	sum(amt)	NULL	NULL	NULL	NULL	1	NULL
+West	Cog	max(amt)	NULL	NULL	NULL	NULL	NULL	NULL
+West	Cog	sum(amt)	NULL	NULL	NULL	NULL	NULL	NULL
+
+# rows=2 columns=2 values=2 values_axis=rows, sort by a row field
+query IIIIIIIII
+FROM pivot_table(['sort_data'], ['sum(amt)', 'max(amt)'], ['region', 'product'], ['yr', 'channel'], [], values_axis := 'rows', sort := ['"product" desc'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+NULL	Cog	max(amt)	NULL	10	NULL	NULL	NULL	NULL
+NULL	Cog	sum(amt)	NULL	10	NULL	NULL	NULL	NULL
+East	Cog	max(amt)	NULL	NULL	NULL	NULL	5	NULL
+East	Cog	sum(amt)	NULL	NULL	NULL	NULL	5	NULL
+North	Cog	max(amt)	NULL	NULL	NULL	40	NULL	NULL
+North	Cog	sum(amt)	NULL	NULL	NULL	40	NULL	NULL
+West	Cog	max(amt)	NULL	NULL	NULL	NULL	NULL	NULL
+West	Cog	sum(amt)	NULL	NULL	NULL	NULL	NULL	NULL
+East	Bolt	max(amt)	NULL	50	NULL	NULL	50	NULL
+East	Bolt	sum(amt)	NULL	50	NULL	NULL	50	NULL
+North	Bolt	max(amt)	40	NULL	NULL	NULL	NULL	NULL
+North	Bolt	sum(amt)	40	NULL	NULL	NULL	NULL	NULL
+West	Bolt	max(amt)	NULL	NULL	NULL	NULL	1	NULL
+West	Bolt	sum(amt)	NULL	NULL	NULL	NULL	1	NULL
+NULL	Anvil	max(amt)	NULL	NULL	NULL	NULL	12	NULL
+NULL	Anvil	sum(amt)	NULL	NULL	NULL	NULL	12	NULL
+East	Anvil	max(amt)	NULL	NULL	10	NULL	NULL	NULL
+East	Anvil	sum(amt)	NULL	NULL	10	NULL	NULL	NULL
+West	Anvil	max(amt)	NULL	NULL	30	2	NULL	NULL
+West	Anvil	sum(amt)	NULL	NULL	30	2	NULL	NULL
+East	NULL	max(amt)	NULL	7	NULL	NULL	NULL	NULL
+East	NULL	sum(amt)	NULL	7	NULL	NULL	NULL	NULL
+
+# rows=2 columns=2 values=2 values_axis=rows, sort by a calculated column (NULL_Web)
+query IIIIIIIII
+FROM pivot_table(['sort_data'], ['sum(amt)', 'max(amt)'], ['region', 'product'], ['yr', 'channel'], [], values_axis := 'rows', sort := ['"NULL_Web" desc'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+NULL	Anvil	max(amt)	NULL	NULL	NULL	NULL	12	NULL
+NULL	Anvil	sum(amt)	NULL	NULL	NULL	NULL	12	NULL
+NULL	Cog	max(amt)	NULL	10	NULL	NULL	NULL	NULL
+NULL	Cog	sum(amt)	NULL	10	NULL	NULL	NULL	NULL
+East	NULL	max(amt)	NULL	7	NULL	NULL	NULL	NULL
+East	NULL	sum(amt)	NULL	7	NULL	NULL	NULL	NULL
+East	Anvil	max(amt)	NULL	NULL	10	NULL	NULL	NULL
+East	Anvil	sum(amt)	NULL	NULL	10	NULL	NULL	NULL
+East	Bolt	max(amt)	NULL	50	NULL	NULL	50	NULL
+East	Bolt	sum(amt)	NULL	50	NULL	NULL	50	NULL
+East	Cog	max(amt)	NULL	NULL	NULL	NULL	5	NULL
+East	Cog	sum(amt)	NULL	NULL	NULL	NULL	5	NULL
+North	Bolt	max(amt)	40	NULL	NULL	NULL	NULL	NULL
+North	Bolt	sum(amt)	40	NULL	NULL	NULL	NULL	NULL
+North	Cog	max(amt)	NULL	NULL	NULL	40	NULL	NULL
+North	Cog	sum(amt)	NULL	NULL	NULL	40	NULL	NULL
+West	Anvil	max(amt)	NULL	NULL	30	2	NULL	NULL
+West	Anvil	sum(amt)	NULL	NULL	30	2	NULL	NULL
+West	Bolt	max(amt)	NULL	NULL	NULL	NULL	1	NULL
+West	Bolt	sum(amt)	NULL	NULL	NULL	NULL	1	NULL
+West	Cog	max(amt)	NULL	NULL	NULL	NULL	NULL	NULL
+West	Cog	sum(amt)	NULL	NULL	NULL	NULL	NULL	NULL
+
+# rows=2 columns=2 values=2 values_axis=rows, sort by value_names, then a calculated column
+query IIIIIIIII
+FROM pivot_table(['sort_data'], ['sum(amt)', 'max(amt)'], ['region', 'product'], ['yr', 'channel'], [], values_axis := 'rows', sort := ['value_names desc', '"2022_NULL" desc nulls first'], subtotals := false, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+NULL	Anvil	sum(amt)	NULL	NULL	NULL	NULL	12	NULL
+NULL	Anvil	max(amt)	NULL	NULL	NULL	NULL	12	NULL
+NULL	Cog	sum(amt)	NULL	10	NULL	NULL	NULL	NULL
+NULL	Cog	max(amt)	NULL	10	NULL	NULL	NULL	NULL
+East	NULL	sum(amt)	NULL	7	NULL	NULL	NULL	NULL
+East	NULL	max(amt)	NULL	7	NULL	NULL	NULL	NULL
+East	Anvil	sum(amt)	NULL	NULL	10	NULL	NULL	NULL
+East	Anvil	max(amt)	NULL	NULL	10	NULL	NULL	NULL
+East	Bolt	sum(amt)	NULL	50	NULL	NULL	50	NULL
+East	Bolt	max(amt)	NULL	50	NULL	NULL	50	NULL
+East	Cog	sum(amt)	NULL	NULL	NULL	NULL	5	NULL
+East	Cog	max(amt)	NULL	NULL	NULL	NULL	5	NULL
+North	Cog	sum(amt)	NULL	NULL	NULL	40	NULL	NULL
+North	Cog	max(amt)	NULL	NULL	NULL	40	NULL	NULL
+West	Anvil	sum(amt)	NULL	NULL	30	2	NULL	NULL
+West	Anvil	max(amt)	NULL	NULL	30	2	NULL	NULL
+West	Bolt	sum(amt)	NULL	NULL	NULL	NULL	1	NULL
+West	Bolt	max(amt)	NULL	NULL	NULL	NULL	1	NULL
+West	Cog	sum(amt)	NULL	NULL	NULL	NULL	NULL	NULL
+West	Cog	max(amt)	NULL	NULL	NULL	NULL	NULL	NULL
+North	Bolt	sum(amt)	40	NULL	NULL	NULL	NULL	NULL
+North	Bolt	max(amt)	40	NULL	NULL	NULL	NULL	NULL
+
+# Sorting with row subtotals and grand totals (and column totals): groups stay together, ordered by their subtotal row
+
+statement ok
+SET VARIABLE pivot_table_column_values = pivot_table_column_values(['sort_data'], [], [])
+
+# rows=2 columns=0 values=1 values_axis=columns with all totals, sort by a calculated column (sum(amt))
+query III
+FROM pivot_table(['sort_data'], ['sum(amt)'], ['region', 'product'], [], [], values_axis := 'columns', sort := ['"sum(amt)" desc'], subtotals := true, grand_totals := true, column_subtotals := true, column_grand_totals := true)
+----
+East	Bolt	100
+East	Anvil	10
+East	NULL	7
+East	Cog	5
+East	Subtotal	122
+North	Bolt	40
+North	Cog	40
+North	Subtotal	80
+West	Anvil	32
+West	Bolt	1
+West	Cog	NULL
+West	Subtotal	33
+NULL	Anvil	12
+NULL	Cog	10
+NULL	Subtotal	22
+Grand Total	Grand Total	257
+
+# rows=2 columns=0 values=1 values_axis=columns with all totals, sort by the row fields, inner one first
+query III
+FROM pivot_table(['sort_data'], ['sum(amt)'], ['region', 'product'], [], [], values_axis := 'columns', sort := ['product desc', 'region desc'], subtotals := true, grand_totals := true, column_subtotals := true, column_grand_totals := true)
+----
+West	Cog	NULL
+West	Bolt	1
+West	Anvil	32
+West	Subtotal	33
+North	Cog	40
+North	Bolt	40
+North	Subtotal	80
+East	Cog	5
+East	Bolt	100
+East	Anvil	10
+East	NULL	7
+East	Subtotal	122
+NULL	Cog	10
+NULL	Anvil	12
+NULL	Subtotal	22
+Grand Total	Grand Total	257
+
+# rows=2 columns=0 values=2 values_axis=columns with all totals, sort by a calculated column (max(amt))
+query IIII
+FROM pivot_table(['sort_data'], ['sum(amt)', 'max(amt)'], ['region', 'product'], [], [], values_axis := 'columns', sort := ['"max(amt)" desc'], subtotals := true, grand_totals := true, column_subtotals := true, column_grand_totals := true)
+----
+East	Bolt	100	50
+East	Anvil	10	10
+East	NULL	7	7
+East	Cog	5	5
+East	Subtotal	122	50
+North	Bolt	40	40
+North	Cog	40	40
+North	Subtotal	80	40
+West	Anvil	32	30
+West	Bolt	1	1
+West	Cog	NULL	NULL
+West	Subtotal	33	30
+NULL	Anvil	12	12
+NULL	Cog	10	10
+NULL	Subtotal	22	12
+Grand Total	Grand Total	257	50
+
+# rows=2 columns=0 values=2 values_axis=columns with all totals, sort by the row fields, inner one first
+query IIII
+FROM pivot_table(['sort_data'], ['sum(amt)', 'max(amt)'], ['region', 'product'], [], [], values_axis := 'columns', sort := ['product desc', 'region desc'], subtotals := true, grand_totals := true, column_subtotals := true, column_grand_totals := true)
+----
+West	Cog	NULL	NULL
+West	Bolt	1	1
+West	Anvil	32	30
+West	Subtotal	33	30
+North	Cog	40	40
+North	Bolt	40	40
+North	Subtotal	80	40
+East	Cog	5	5
+East	Bolt	100	50
+East	Anvil	10	10
+East	NULL	7	7
+East	Subtotal	122	50
+NULL	Cog	10	10
+NULL	Anvil	12	12
+NULL	Subtotal	22	12
+Grand Total	Grand Total	257	50
+
+# rows=2 columns=0 values=2 values_axis=rows with all totals, sort by a calculated column (values)
+query IIII
+FROM pivot_table(['sort_data'], ['sum(amt)', 'max(amt)'], ['region', 'product'], [], [], values_axis := 'rows', sort := ['"values" desc'], subtotals := true, grand_totals := true, column_subtotals := true, column_grand_totals := true)
+----
+East	Bolt	sum(amt)	100
+East	Bolt	max(amt)	50
+East	Anvil	max(amt)	10
+East	Anvil	sum(amt)	10
+East	NULL	max(amt)	7
+East	NULL	sum(amt)	7
+East	Cog	max(amt)	5
+East	Cog	sum(amt)	5
+East	Subtotal	sum(amt)	122
+East	Subtotal	max(amt)	50
+North	Bolt	max(amt)	40
+North	Bolt	sum(amt)	40
+North	Cog	max(amt)	40
+North	Cog	sum(amt)	40
+North	Subtotal	sum(amt)	80
+North	Subtotal	max(amt)	40
+West	Anvil	sum(amt)	32
+West	Anvil	max(amt)	30
+West	Bolt	max(amt)	1
+West	Bolt	sum(amt)	1
+West	Cog	max(amt)	NULL
+West	Cog	sum(amt)	NULL
+West	Subtotal	sum(amt)	33
+West	Subtotal	max(amt)	30
+NULL	Anvil	max(amt)	12
+NULL	Anvil	sum(amt)	12
+NULL	Cog	max(amt)	10
+NULL	Cog	sum(amt)	10
+NULL	Subtotal	sum(amt)	22
+NULL	Subtotal	max(amt)	12
+Grand Total	Grand Total	sum(amt)	257
+Grand Total	Grand Total	max(amt)	50
+
+# rows=2 columns=0 values=2 values_axis=rows with all totals, sort by the row fields, inner one first
+query IIII
+FROM pivot_table(['sort_data'], ['sum(amt)', 'max(amt)'], ['region', 'product'], [], [], values_axis := 'rows', sort := ['product desc', 'region desc'], subtotals := true, grand_totals := true, column_subtotals := true, column_grand_totals := true)
+----
+West	Cog	max(amt)	NULL
+West	Cog	sum(amt)	NULL
+West	Bolt	max(amt)	1
+West	Bolt	sum(amt)	1
+West	Anvil	max(amt)	30
+West	Anvil	sum(amt)	32
+West	Subtotal	max(amt)	30
+West	Subtotal	sum(amt)	33
+North	Cog	max(amt)	40
+North	Cog	sum(amt)	40
+North	Bolt	max(amt)	40
+North	Bolt	sum(amt)	40
+North	Subtotal	max(amt)	40
+North	Subtotal	sum(amt)	80
+East	Cog	max(amt)	5
+East	Cog	sum(amt)	5
+East	Bolt	max(amt)	50
+East	Bolt	sum(amt)	100
+East	Anvil	max(amt)	10
+East	Anvil	sum(amt)	10
+East	NULL	max(amt)	7
+East	NULL	sum(amt)	7
+East	Subtotal	max(amt)	50
+East	Subtotal	sum(amt)	122
+NULL	Cog	max(amt)	10
+NULL	Cog	sum(amt)	10
+NULL	Anvil	max(amt)	12
+NULL	Anvil	sum(amt)	12
+NULL	Subtotal	max(amt)	12
+NULL	Subtotal	sum(amt)	22
+Grand Total	Grand Total	max(amt)	50
+Grand Total	Grand Total	sum(amt)	257
+
+# rows=2 columns=0 values=2 values_axis=rows with all totals, sort by value_names, then a calculated column
+query IIII
+FROM pivot_table(['sort_data'], ['sum(amt)', 'max(amt)'], ['region', 'product'], [], [], values_axis := 'rows', sort := ['value_names', '"values" desc nulls first'], subtotals := true, grand_totals := true, column_subtotals := true, column_grand_totals := true)
+----
+East	Bolt	max(amt)	50
+East	Bolt	sum(amt)	100
+East	Anvil	max(amt)	10
+East	Anvil	sum(amt)	10
+East	NULL	max(amt)	7
+East	NULL	sum(amt)	7
+East	Cog	max(amt)	5
+East	Cog	sum(amt)	5
+East	Subtotal	max(amt)	50
+East	Subtotal	sum(amt)	122
+North	Bolt	max(amt)	40
+North	Bolt	sum(amt)	40
+North	Cog	max(amt)	40
+North	Cog	sum(amt)	40
+North	Subtotal	max(amt)	40
+North	Subtotal	sum(amt)	80
+West	Cog	max(amt)	NULL
+West	Cog	sum(amt)	NULL
+West	Anvil	max(amt)	30
+West	Anvil	sum(amt)	32
+West	Bolt	max(amt)	1
+West	Bolt	sum(amt)	1
+West	Subtotal	max(amt)	30
+West	Subtotal	sum(amt)	33
+NULL	Anvil	max(amt)	12
+NULL	Anvil	sum(amt)	12
+NULL	Cog	max(amt)	10
+NULL	Cog	sum(amt)	10
+NULL	Subtotal	max(amt)	12
+NULL	Subtotal	sum(amt)	22
+Grand Total	Grand Total	max(amt)	50
+Grand Total	Grand Total	sum(amt)	257
+
+# rows=2 columns=0, subtotals=True grand_totals=False, sort by a calculated column
+query III
+FROM pivot_table(['sort_data'], ['sum(amt)'], ['region', 'product'], [], [], values_axis := 'columns', sort := ['"sum(amt)" desc'], subtotals := true, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+East	Bolt	100
+East	Anvil	10
+East	NULL	7
+East	Cog	5
+East	Subtotal	122
+North	Bolt	40
+North	Cog	40
+North	Subtotal	80
+West	Anvil	32
+West	Bolt	1
+West	Cog	NULL
+West	Subtotal	33
+NULL	Anvil	12
+NULL	Cog	10
+NULL	Subtotal	22
+
+# rows=2 columns=0, subtotals=False grand_totals=True, sort by a calculated column
+query III
+FROM pivot_table(['sort_data'], ['sum(amt)'], ['region', 'product'], [], [], values_axis := 'columns', sort := ['"sum(amt)" desc'], subtotals := false, grand_totals := true, column_subtotals := false, column_grand_totals := false)
+----
+East	Bolt	100
+North	Bolt	40
+North	Cog	40
+West	Anvil	32
+NULL	Anvil	12
+NULL	Cog	10
+East	Anvil	10
+East	NULL	7
+East	Cog	5
+West	Bolt	1
+West	Cog	NULL
+Grand Total	Grand Total	257
+
+statement ok
+SET VARIABLE pivot_table_column_values = pivot_table_column_values(['sort_data'], ['yr'], [])
+
+# rows=2 columns=1 values=1 values_axis=columns with all totals, sort by a calculated column (Grand Total)
+query IIIIII
+FROM pivot_table(['sort_data'], ['sum(amt)'], ['region', 'product'], ['yr'], [], values_axis := 'columns', sort := ['"Grand Total" desc'], subtotals := true, grand_totals := true, column_subtotals := true, column_grand_totals := true)
+----
+East	Bolt	50	50	NULL	100
+East	Anvil	10	NULL	NULL	10
+East	NULL	7	NULL	NULL	7
+East	Cog	NULL	5	NULL	5
+East	Subtotal	67	55	NULL	122
+North	Bolt	40	NULL	NULL	40
+North	Cog	NULL	40	NULL	40
+North	Subtotal	40	40	NULL	80
+West	Anvil	30	2	NULL	32
+West	Bolt	NULL	1	NULL	1
+West	Cog	NULL	NULL	NULL	NULL
+West	Subtotal	30	3	NULL	33
+NULL	Anvil	NULL	12	NULL	12
+NULL	Cog	10	NULL	NULL	10
+NULL	Subtotal	10	12	NULL	22
+Grand Total	Grand Total	147	110	NULL	257
+
+# rows=2 columns=1 values=1 values_axis=columns with all totals, sort by the row fields, inner one first
+query IIIIII
+FROM pivot_table(['sort_data'], ['sum(amt)'], ['region', 'product'], ['yr'], [], values_axis := 'columns', sort := ['product desc', 'region desc'], subtotals := true, grand_totals := true, column_subtotals := true, column_grand_totals := true)
+----
+West	Cog	NULL	NULL	NULL	NULL
+West	Bolt	NULL	1	NULL	1
+West	Anvil	30	2	NULL	32
+West	Subtotal	30	3	NULL	33
+North	Cog	NULL	40	NULL	40
+North	Bolt	40	NULL	NULL	40
+North	Subtotal	40	40	NULL	80
+East	Cog	NULL	5	NULL	5
+East	Bolt	50	50	NULL	100
+East	Anvil	10	NULL	NULL	10
+East	NULL	7	NULL	NULL	7
+East	Subtotal	67	55	NULL	122
+NULL	Cog	10	NULL	NULL	10
+NULL	Anvil	NULL	12	NULL	12
+NULL	Subtotal	10	12	NULL	22
+Grand Total	Grand Total	147	110	NULL	257
+
+# rows=2 columns=1 values=2 values_axis=columns with all totals, sort by a calculated column (Grand Total_max(amt))
+query IIIIIIIIII
+FROM pivot_table(['sort_data'], ['sum(amt)', 'max(amt)'], ['region', 'product'], ['yr'], [], values_axis := 'columns', sort := ['"Grand Total_max(amt)" desc'], subtotals := true, grand_totals := true, column_subtotals := true, column_grand_totals := true)
+----
+East	Bolt	50	50	50	50	NULL	NULL	100	50
+East	Anvil	10	10	NULL	NULL	NULL	NULL	10	10
+East	NULL	7	7	NULL	NULL	NULL	NULL	7	7
+East	Cog	NULL	NULL	5	5	NULL	NULL	5	5
+East	Subtotal	67	50	55	50	NULL	NULL	122	50
+North	Bolt	40	40	NULL	NULL	NULL	NULL	40	40
+North	Cog	NULL	NULL	40	40	NULL	NULL	40	40
+North	Subtotal	40	40	40	40	NULL	NULL	80	40
+West	Anvil	30	30	2	2	NULL	NULL	32	30
+West	Bolt	NULL	NULL	1	1	NULL	NULL	1	1
+West	Cog	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL
+West	Subtotal	30	30	3	2	NULL	NULL	33	30
+NULL	Anvil	NULL	NULL	12	12	NULL	NULL	12	12
+NULL	Cog	10	10	NULL	NULL	NULL	NULL	10	10
+NULL	Subtotal	10	10	12	12	NULL	NULL	22	12
+Grand Total	Grand Total	147	50	110	50	NULL	NULL	257	50
+
+# rows=2 columns=1 values=2 values_axis=columns with all totals, sort by the row fields, inner one first
+query IIIIIIIIII
+FROM pivot_table(['sort_data'], ['sum(amt)', 'max(amt)'], ['region', 'product'], ['yr'], [], values_axis := 'columns', sort := ['product desc', 'region desc'], subtotals := true, grand_totals := true, column_subtotals := true, column_grand_totals := true)
+----
+West	Cog	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL
+West	Bolt	NULL	NULL	1	1	NULL	NULL	1	1
+West	Anvil	30	30	2	2	NULL	NULL	32	30
+West	Subtotal	30	30	3	2	NULL	NULL	33	30
+North	Cog	NULL	NULL	40	40	NULL	NULL	40	40
+North	Bolt	40	40	NULL	NULL	NULL	NULL	40	40
+North	Subtotal	40	40	40	40	NULL	NULL	80	40
+East	Cog	NULL	NULL	5	5	NULL	NULL	5	5
+East	Bolt	50	50	50	50	NULL	NULL	100	50
+East	Anvil	10	10	NULL	NULL	NULL	NULL	10	10
+East	NULL	7	7	NULL	NULL	NULL	NULL	7	7
+East	Subtotal	67	50	55	50	NULL	NULL	122	50
+NULL	Cog	10	10	NULL	NULL	NULL	NULL	10	10
+NULL	Anvil	NULL	NULL	12	12	NULL	NULL	12	12
+NULL	Subtotal	10	10	12	12	NULL	NULL	22	12
+Grand Total	Grand Total	147	50	110	50	NULL	NULL	257	50
+
+# rows=2 columns=1 values=2 values_axis=rows with all totals, sort by a calculated column (Grand Total)
+query IIIIIII
+FROM pivot_table(['sort_data'], ['sum(amt)', 'max(amt)'], ['region', 'product'], ['yr'], [], values_axis := 'rows', sort := ['"Grand Total" desc'], subtotals := true, grand_totals := true, column_subtotals := true, column_grand_totals := true)
+----
+East	Bolt	sum(amt)	50	50	NULL	100
+East	Bolt	max(amt)	50	50	NULL	50
+East	Anvil	max(amt)	10	NULL	NULL	10
+East	Anvil	sum(amt)	10	NULL	NULL	10
+East	NULL	max(amt)	7	NULL	NULL	7
+East	NULL	sum(amt)	7	NULL	NULL	7
+East	Cog	max(amt)	NULL	5	NULL	5
+East	Cog	sum(amt)	NULL	5	NULL	5
+East	Subtotal	sum(amt)	67	55	NULL	122
+East	Subtotal	max(amt)	50	50	NULL	50
+North	Bolt	max(amt)	40	NULL	NULL	40
+North	Bolt	sum(amt)	40	NULL	NULL	40
+North	Cog	max(amt)	NULL	40	NULL	40
+North	Cog	sum(amt)	NULL	40	NULL	40
+North	Subtotal	sum(amt)	40	40	NULL	80
+North	Subtotal	max(amt)	40	40	NULL	40
+West	Anvil	sum(amt)	30	2	NULL	32
+West	Anvil	max(amt)	30	2	NULL	30
+West	Bolt	max(amt)	NULL	1	NULL	1
+West	Bolt	sum(amt)	NULL	1	NULL	1
+West	Cog	max(amt)	NULL	NULL	NULL	NULL
+West	Cog	sum(amt)	NULL	NULL	NULL	NULL
+West	Subtotal	sum(amt)	30	3	NULL	33
+West	Subtotal	max(amt)	30	2	NULL	30
+NULL	Anvil	max(amt)	NULL	12	NULL	12
+NULL	Anvil	sum(amt)	NULL	12	NULL	12
+NULL	Cog	max(amt)	10	NULL	NULL	10
+NULL	Cog	sum(amt)	10	NULL	NULL	10
+NULL	Subtotal	sum(amt)	10	12	NULL	22
+NULL	Subtotal	max(amt)	10	12	NULL	12
+Grand Total	Grand Total	sum(amt)	147	110	NULL	257
+Grand Total	Grand Total	max(amt)	50	50	NULL	50
+
+# rows=2 columns=1 values=2 values_axis=rows with all totals, sort by the row fields, inner one first
+query IIIIIII
+FROM pivot_table(['sort_data'], ['sum(amt)', 'max(amt)'], ['region', 'product'], ['yr'], [], values_axis := 'rows', sort := ['product desc', 'region desc'], subtotals := true, grand_totals := true, column_subtotals := true, column_grand_totals := true)
+----
+West	Cog	max(amt)	NULL	NULL	NULL	NULL
+West	Cog	sum(amt)	NULL	NULL	NULL	NULL
+West	Bolt	max(amt)	NULL	1	NULL	1
+West	Bolt	sum(amt)	NULL	1	NULL	1
+West	Anvil	max(amt)	30	2	NULL	30
+West	Anvil	sum(amt)	30	2	NULL	32
+West	Subtotal	max(amt)	30	2	NULL	30
+West	Subtotal	sum(amt)	30	3	NULL	33
+North	Cog	max(amt)	NULL	40	NULL	40
+North	Cog	sum(amt)	NULL	40	NULL	40
+North	Bolt	max(amt)	40	NULL	NULL	40
+North	Bolt	sum(amt)	40	NULL	NULL	40
+North	Subtotal	max(amt)	40	40	NULL	40
+North	Subtotal	sum(amt)	40	40	NULL	80
+East	Cog	max(amt)	NULL	5	NULL	5
+East	Cog	sum(amt)	NULL	5	NULL	5
+East	Bolt	max(amt)	50	50	NULL	50
+East	Bolt	sum(amt)	50	50	NULL	100
+East	Anvil	max(amt)	10	NULL	NULL	10
+East	Anvil	sum(amt)	10	NULL	NULL	10
+East	NULL	max(amt)	7	NULL	NULL	7
+East	NULL	sum(amt)	7	NULL	NULL	7
+East	Subtotal	max(amt)	50	50	NULL	50
+East	Subtotal	sum(amt)	67	55	NULL	122
+NULL	Cog	max(amt)	10	NULL	NULL	10
+NULL	Cog	sum(amt)	10	NULL	NULL	10
+NULL	Anvil	max(amt)	NULL	12	NULL	12
+NULL	Anvil	sum(amt)	NULL	12	NULL	12
+NULL	Subtotal	max(amt)	10	12	NULL	12
+NULL	Subtotal	sum(amt)	10	12	NULL	22
+Grand Total	Grand Total	max(amt)	50	50	NULL	50
+Grand Total	Grand Total	sum(amt)	147	110	NULL	257
+
+# rows=2 columns=1 values=2 values_axis=rows with all totals, sort by value_names, then a calculated column
+query IIIIIII
+FROM pivot_table(['sort_data'], ['sum(amt)', 'max(amt)'], ['region', 'product'], ['yr'], [], values_axis := 'rows', sort := ['value_names', '"Grand Total" desc nulls first'], subtotals := true, grand_totals := true, column_subtotals := true, column_grand_totals := true)
+----
+East	Bolt	max(amt)	50	50	NULL	50
+East	Bolt	sum(amt)	50	50	NULL	100
+East	Anvil	max(amt)	10	NULL	NULL	10
+East	Anvil	sum(amt)	10	NULL	NULL	10
+East	NULL	max(amt)	7	NULL	NULL	7
+East	NULL	sum(amt)	7	NULL	NULL	7
+East	Cog	max(amt)	NULL	5	NULL	5
+East	Cog	sum(amt)	NULL	5	NULL	5
+East	Subtotal	max(amt)	50	50	NULL	50
+East	Subtotal	sum(amt)	67	55	NULL	122
+North	Bolt	max(amt)	40	NULL	NULL	40
+North	Bolt	sum(amt)	40	NULL	NULL	40
+North	Cog	max(amt)	NULL	40	NULL	40
+North	Cog	sum(amt)	NULL	40	NULL	40
+North	Subtotal	max(amt)	40	40	NULL	40
+North	Subtotal	sum(amt)	40	40	NULL	80
+West	Cog	max(amt)	NULL	NULL	NULL	NULL
+West	Cog	sum(amt)	NULL	NULL	NULL	NULL
+West	Anvil	max(amt)	30	2	NULL	30
+West	Anvil	sum(amt)	30	2	NULL	32
+West	Bolt	max(amt)	NULL	1	NULL	1
+West	Bolt	sum(amt)	NULL	1	NULL	1
+West	Subtotal	max(amt)	30	2	NULL	30
+West	Subtotal	sum(amt)	30	3	NULL	33
+NULL	Anvil	max(amt)	NULL	12	NULL	12
+NULL	Anvil	sum(amt)	NULL	12	NULL	12
+NULL	Cog	max(amt)	10	NULL	NULL	10
+NULL	Cog	sum(amt)	10	NULL	NULL	10
+NULL	Subtotal	max(amt)	10	12	NULL	12
+NULL	Subtotal	sum(amt)	10	12	NULL	22
+Grand Total	Grand Total	max(amt)	50	50	NULL	50
+Grand Total	Grand Total	sum(amt)	147	110	NULL	257
+
+# rows=2 columns=1, subtotals=True grand_totals=False, sort by a calculated column
+query IIIII
+FROM pivot_table(['sort_data'], ['sum(amt)'], ['region', 'product'], ['yr'], [], values_axis := 'columns', sort := ['"NULL" desc'], subtotals := true, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+NULL	Anvil	NULL	12	NULL
+NULL	Cog	10	NULL	NULL
+NULL	Subtotal	10	12	NULL
+East	NULL	7	NULL	NULL
+East	Anvil	10	NULL	NULL
+East	Bolt	50	50	NULL
+East	Cog	NULL	5	NULL
+East	Subtotal	67	55	NULL
+North	Bolt	40	NULL	NULL
+North	Cog	NULL	40	NULL
+North	Subtotal	40	40	NULL
+West	Anvil	30	2	NULL
+West	Bolt	NULL	1	NULL
+West	Cog	NULL	NULL	NULL
+West	Subtotal	30	3	NULL
+
+# rows=2 columns=1, subtotals=False grand_totals=True, sort by a calculated column
+query IIIII
+FROM pivot_table(['sort_data'], ['sum(amt)'], ['region', 'product'], ['yr'], [], values_axis := 'columns', sort := ['"NULL" desc'], subtotals := false, grand_totals := true, column_subtotals := false, column_grand_totals := false)
+----
+NULL	Anvil	NULL	12	NULL
+NULL	Cog	10	NULL	NULL
+East	NULL	7	NULL	NULL
+East	Anvil	10	NULL	NULL
+East	Bolt	50	50	NULL
+East	Cog	NULL	5	NULL
+North	Bolt	40	NULL	NULL
+North	Cog	NULL	40	NULL
+West	Anvil	30	2	NULL
+West	Bolt	NULL	1	NULL
+West	Cog	NULL	NULL	NULL
+Grand Total	Grand Total	147	110	NULL
+
+statement ok
+SET VARIABLE pivot_table_column_values = pivot_table_column_values(['sort_data'], ['yr', 'channel'], [])
+
+# rows=2 columns=2 values=1 values_axis=columns with all totals, sort by a calculated column (Grand Total)
+query IIIIIIIIIIII
+FROM pivot_table(['sort_data'], ['sum(amt)'], ['region', 'product'], ['yr', 'channel'], [], values_axis := 'columns', sort := ['"Grand Total" desc'], subtotals := true, grand_totals := true, column_subtotals := true, column_grand_totals := true)
+----
+East	Bolt	NULL	50	NULL	50	NULL	50	50	NULL	NULL	100
+East	Anvil	NULL	NULL	10	10	NULL	NULL	NULL	NULL	NULL	10
+East	NULL	NULL	7	NULL	7	NULL	NULL	NULL	NULL	NULL	7
+East	Cog	NULL	NULL	NULL	NULL	NULL	5	5	NULL	NULL	5
+East	Subtotal	NULL	57	10	67	NULL	55	55	NULL	NULL	122
+North	Bolt	40	NULL	NULL	40	NULL	NULL	NULL	NULL	NULL	40
+North	Cog	NULL	NULL	NULL	NULL	40	NULL	40	NULL	NULL	40
+North	Subtotal	40	NULL	NULL	40	40	NULL	40	NULL	NULL	80
+West	Anvil	NULL	NULL	30	30	2	NULL	2	NULL	NULL	32
+West	Bolt	NULL	NULL	NULL	NULL	NULL	1	1	NULL	NULL	1
+West	Cog	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL
+West	Subtotal	NULL	NULL	30	30	2	1	3	NULL	NULL	33
+NULL	Anvil	NULL	NULL	NULL	NULL	NULL	12	12	NULL	NULL	12
+NULL	Cog	NULL	10	NULL	10	NULL	NULL	NULL	NULL	NULL	10
+NULL	Subtotal	NULL	10	NULL	10	NULL	12	12	NULL	NULL	22
+Grand Total	Grand Total	40	67	40	147	42	68	110	NULL	NULL	257
+
+# rows=2 columns=2 values=1 values_axis=columns with all totals, sort by the row fields, inner one first
+query IIIIIIIIIIII
+FROM pivot_table(['sort_data'], ['sum(amt)'], ['region', 'product'], ['yr', 'channel'], [], values_axis := 'columns', sort := ['product desc', 'region desc'], subtotals := true, grand_totals := true, column_subtotals := true, column_grand_totals := true)
+----
+West	Cog	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL
+West	Bolt	NULL	NULL	NULL	NULL	NULL	1	1	NULL	NULL	1
+West	Anvil	NULL	NULL	30	30	2	NULL	2	NULL	NULL	32
+West	Subtotal	NULL	NULL	30	30	2	1	3	NULL	NULL	33
+North	Cog	NULL	NULL	NULL	NULL	40	NULL	40	NULL	NULL	40
+North	Bolt	40	NULL	NULL	40	NULL	NULL	NULL	NULL	NULL	40
+North	Subtotal	40	NULL	NULL	40	40	NULL	40	NULL	NULL	80
+East	Cog	NULL	NULL	NULL	NULL	NULL	5	5	NULL	NULL	5
+East	Bolt	NULL	50	NULL	50	NULL	50	50	NULL	NULL	100
+East	Anvil	NULL	NULL	10	10	NULL	NULL	NULL	NULL	NULL	10
+East	NULL	NULL	7	NULL	7	NULL	NULL	NULL	NULL	NULL	7
+East	Subtotal	NULL	57	10	67	NULL	55	55	NULL	NULL	122
+NULL	Cog	NULL	10	NULL	10	NULL	NULL	NULL	NULL	NULL	10
+NULL	Anvil	NULL	NULL	NULL	NULL	NULL	12	12	NULL	NULL	12
+NULL	Subtotal	NULL	10	NULL	10	NULL	12	12	NULL	NULL	22
+Grand Total	Grand Total	40	67	40	147	42	68	110	NULL	NULL	257
+
+# rows=2 columns=2 values=2 values_axis=columns with all totals, sort by a calculated column (Grand Total_max(amt))
+query IIIIIIIIIIIIIIIIIIIIII
+FROM pivot_table(['sort_data'], ['sum(amt)', 'max(amt)'], ['region', 'product'], ['yr', 'channel'], [], values_axis := 'columns', sort := ['"Grand Total_max(amt)" desc'], subtotals := true, grand_totals := true, column_subtotals := true, column_grand_totals := true)
+----
+East	Bolt	NULL	NULL	50	50	NULL	NULL	50	50	NULL	NULL	50	50	50	50	NULL	NULL	NULL	NULL	100	50
+East	Anvil	NULL	NULL	NULL	NULL	10	10	10	10	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	10	10
+East	NULL	NULL	NULL	7	7	NULL	NULL	7	7	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	7	7
+East	Cog	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	5	5	5	5	NULL	NULL	NULL	NULL	5	5
+East	Subtotal	NULL	NULL	57	50	10	10	67	50	NULL	NULL	55	50	55	50	NULL	NULL	NULL	NULL	122	50
+North	Bolt	40	40	NULL	NULL	NULL	NULL	40	40	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	40	40
+North	Cog	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	40	40	NULL	NULL	40	40	NULL	NULL	NULL	NULL	40	40
+North	Subtotal	40	40	NULL	NULL	NULL	NULL	40	40	40	40	NULL	NULL	40	40	NULL	NULL	NULL	NULL	80	40
+West	Anvil	NULL	NULL	NULL	NULL	30	30	30	30	2	2	NULL	NULL	2	2	NULL	NULL	NULL	NULL	32	30
+West	Bolt	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	1	1	1	1	NULL	NULL	NULL	NULL	1	1
+West	Cog	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL
+West	Subtotal	NULL	NULL	NULL	NULL	30	30	30	30	2	2	1	1	3	2	NULL	NULL	NULL	NULL	33	30
+NULL	Anvil	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	12	12	12	12	NULL	NULL	NULL	NULL	12	12
+NULL	Cog	NULL	NULL	10	10	NULL	NULL	10	10	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	10	10
+NULL	Subtotal	NULL	NULL	10	10	NULL	NULL	10	10	NULL	NULL	12	12	12	12	NULL	NULL	NULL	NULL	22	12
+Grand Total	Grand Total	40	40	67	50	40	30	147	50	42	40	68	50	110	50	NULL	NULL	NULL	NULL	257	50
+
+# rows=2 columns=2 values=2 values_axis=columns with all totals, sort by the row fields, inner one first
+query IIIIIIIIIIIIIIIIIIIIII
+FROM pivot_table(['sort_data'], ['sum(amt)', 'max(amt)'], ['region', 'product'], ['yr', 'channel'], [], values_axis := 'columns', sort := ['product desc', 'region desc'], subtotals := true, grand_totals := true, column_subtotals := true, column_grand_totals := true)
+----
+West	Cog	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL
+West	Bolt	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	1	1	1	1	NULL	NULL	NULL	NULL	1	1
+West	Anvil	NULL	NULL	NULL	NULL	30	30	30	30	2	2	NULL	NULL	2	2	NULL	NULL	NULL	NULL	32	30
+West	Subtotal	NULL	NULL	NULL	NULL	30	30	30	30	2	2	1	1	3	2	NULL	NULL	NULL	NULL	33	30
+North	Cog	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	40	40	NULL	NULL	40	40	NULL	NULL	NULL	NULL	40	40
+North	Bolt	40	40	NULL	NULL	NULL	NULL	40	40	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	40	40
+North	Subtotal	40	40	NULL	NULL	NULL	NULL	40	40	40	40	NULL	NULL	40	40	NULL	NULL	NULL	NULL	80	40
+East	Cog	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	5	5	5	5	NULL	NULL	NULL	NULL	5	5
+East	Bolt	NULL	NULL	50	50	NULL	NULL	50	50	NULL	NULL	50	50	50	50	NULL	NULL	NULL	NULL	100	50
+East	Anvil	NULL	NULL	NULL	NULL	10	10	10	10	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	10	10
+East	NULL	NULL	NULL	7	7	NULL	NULL	7	7	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	7	7
+East	Subtotal	NULL	NULL	57	50	10	10	67	50	NULL	NULL	55	50	55	50	NULL	NULL	NULL	NULL	122	50
+NULL	Cog	NULL	NULL	10	10	NULL	NULL	10	10	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	10	10
+NULL	Anvil	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	12	12	12	12	NULL	NULL	NULL	NULL	12	12
+NULL	Subtotal	NULL	NULL	10	10	NULL	NULL	10	10	NULL	NULL	12	12	12	12	NULL	NULL	NULL	NULL	22	12
+Grand Total	Grand Total	40	40	67	50	40	30	147	50	42	40	68	50	110	50	NULL	NULL	NULL	NULL	257	50
+
+# rows=2 columns=2 values=2 values_axis=rows with all totals, sort by a calculated column (Grand Total)
+query IIIIIIIIIIIII
+FROM pivot_table(['sort_data'], ['sum(amt)', 'max(amt)'], ['region', 'product'], ['yr', 'channel'], [], values_axis := 'rows', sort := ['"Grand Total" desc'], subtotals := true, grand_totals := true, column_subtotals := true, column_grand_totals := true)
+----
+East	Bolt	sum(amt)	NULL	50	NULL	50	NULL	50	50	NULL	NULL	100
+East	Bolt	max(amt)	NULL	50	NULL	50	NULL	50	50	NULL	NULL	50
+East	Anvil	max(amt)	NULL	NULL	10	10	NULL	NULL	NULL	NULL	NULL	10
+East	Anvil	sum(amt)	NULL	NULL	10	10	NULL	NULL	NULL	NULL	NULL	10
+East	NULL	max(amt)	NULL	7	NULL	7	NULL	NULL	NULL	NULL	NULL	7
+East	NULL	sum(amt)	NULL	7	NULL	7	NULL	NULL	NULL	NULL	NULL	7
+East	Cog	max(amt)	NULL	NULL	NULL	NULL	NULL	5	5	NULL	NULL	5
+East	Cog	sum(amt)	NULL	NULL	NULL	NULL	NULL	5	5	NULL	NULL	5
+East	Subtotal	sum(amt)	NULL	57	10	67	NULL	55	55	NULL	NULL	122
+East	Subtotal	max(amt)	NULL	50	10	50	NULL	50	50	NULL	NULL	50
+North	Bolt	max(amt)	40	NULL	NULL	40	NULL	NULL	NULL	NULL	NULL	40
+North	Bolt	sum(amt)	40	NULL	NULL	40	NULL	NULL	NULL	NULL	NULL	40
+North	Cog	max(amt)	NULL	NULL	NULL	NULL	40	NULL	40	NULL	NULL	40
+North	Cog	sum(amt)	NULL	NULL	NULL	NULL	40	NULL	40	NULL	NULL	40
+North	Subtotal	sum(amt)	40	NULL	NULL	40	40	NULL	40	NULL	NULL	80
+North	Subtotal	max(amt)	40	NULL	NULL	40	40	NULL	40	NULL	NULL	40
+West	Anvil	sum(amt)	NULL	NULL	30	30	2	NULL	2	NULL	NULL	32
+West	Anvil	max(amt)	NULL	NULL	30	30	2	NULL	2	NULL	NULL	30
+West	Bolt	max(amt)	NULL	NULL	NULL	NULL	NULL	1	1	NULL	NULL	1
+West	Bolt	sum(amt)	NULL	NULL	NULL	NULL	NULL	1	1	NULL	NULL	1
+West	Cog	max(amt)	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL
+West	Cog	sum(amt)	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL
+West	Subtotal	sum(amt)	NULL	NULL	30	30	2	1	3	NULL	NULL	33
+West	Subtotal	max(amt)	NULL	NULL	30	30	2	1	2	NULL	NULL	30
+NULL	Anvil	max(amt)	NULL	NULL	NULL	NULL	NULL	12	12	NULL	NULL	12
+NULL	Anvil	sum(amt)	NULL	NULL	NULL	NULL	NULL	12	12	NULL	NULL	12
+NULL	Cog	max(amt)	NULL	10	NULL	10	NULL	NULL	NULL	NULL	NULL	10
+NULL	Cog	sum(amt)	NULL	10	NULL	10	NULL	NULL	NULL	NULL	NULL	10
+NULL	Subtotal	sum(amt)	NULL	10	NULL	10	NULL	12	12	NULL	NULL	22
+NULL	Subtotal	max(amt)	NULL	10	NULL	10	NULL	12	12	NULL	NULL	12
+Grand Total	Grand Total	sum(amt)	40	67	40	147	42	68	110	NULL	NULL	257
+Grand Total	Grand Total	max(amt)	40	50	30	50	40	50	50	NULL	NULL	50
+
+# rows=2 columns=2 values=2 values_axis=rows with all totals, sort by the row fields, inner one first
+query IIIIIIIIIIIII
+FROM pivot_table(['sort_data'], ['sum(amt)', 'max(amt)'], ['region', 'product'], ['yr', 'channel'], [], values_axis := 'rows', sort := ['product desc', 'region desc'], subtotals := true, grand_totals := true, column_subtotals := true, column_grand_totals := true)
+----
+West	Cog	max(amt)	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL
+West	Cog	sum(amt)	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL
+West	Bolt	max(amt)	NULL	NULL	NULL	NULL	NULL	1	1	NULL	NULL	1
+West	Bolt	sum(amt)	NULL	NULL	NULL	NULL	NULL	1	1	NULL	NULL	1
+West	Anvil	max(amt)	NULL	NULL	30	30	2	NULL	2	NULL	NULL	30
+West	Anvil	sum(amt)	NULL	NULL	30	30	2	NULL	2	NULL	NULL	32
+West	Subtotal	max(amt)	NULL	NULL	30	30	2	1	2	NULL	NULL	30
+West	Subtotal	sum(amt)	NULL	NULL	30	30	2	1	3	NULL	NULL	33
+North	Cog	max(amt)	NULL	NULL	NULL	NULL	40	NULL	40	NULL	NULL	40
+North	Cog	sum(amt)	NULL	NULL	NULL	NULL	40	NULL	40	NULL	NULL	40
+North	Bolt	max(amt)	40	NULL	NULL	40	NULL	NULL	NULL	NULL	NULL	40
+North	Bolt	sum(amt)	40	NULL	NULL	40	NULL	NULL	NULL	NULL	NULL	40
+North	Subtotal	max(amt)	40	NULL	NULL	40	40	NULL	40	NULL	NULL	40
+North	Subtotal	sum(amt)	40	NULL	NULL	40	40	NULL	40	NULL	NULL	80
+East	Cog	max(amt)	NULL	NULL	NULL	NULL	NULL	5	5	NULL	NULL	5
+East	Cog	sum(amt)	NULL	NULL	NULL	NULL	NULL	5	5	NULL	NULL	5
+East	Bolt	max(amt)	NULL	50	NULL	50	NULL	50	50	NULL	NULL	50
+East	Bolt	sum(amt)	NULL	50	NULL	50	NULL	50	50	NULL	NULL	100
+East	Anvil	max(amt)	NULL	NULL	10	10	NULL	NULL	NULL	NULL	NULL	10
+East	Anvil	sum(amt)	NULL	NULL	10	10	NULL	NULL	NULL	NULL	NULL	10
+East	NULL	max(amt)	NULL	7	NULL	7	NULL	NULL	NULL	NULL	NULL	7
+East	NULL	sum(amt)	NULL	7	NULL	7	NULL	NULL	NULL	NULL	NULL	7
+East	Subtotal	max(amt)	NULL	50	10	50	NULL	50	50	NULL	NULL	50
+East	Subtotal	sum(amt)	NULL	57	10	67	NULL	55	55	NULL	NULL	122
+NULL	Cog	max(amt)	NULL	10	NULL	10	NULL	NULL	NULL	NULL	NULL	10
+NULL	Cog	sum(amt)	NULL	10	NULL	10	NULL	NULL	NULL	NULL	NULL	10
+NULL	Anvil	max(amt)	NULL	NULL	NULL	NULL	NULL	12	12	NULL	NULL	12
+NULL	Anvil	sum(amt)	NULL	NULL	NULL	NULL	NULL	12	12	NULL	NULL	12
+NULL	Subtotal	max(amt)	NULL	10	NULL	10	NULL	12	12	NULL	NULL	12
+NULL	Subtotal	sum(amt)	NULL	10	NULL	10	NULL	12	12	NULL	NULL	22
+Grand Total	Grand Total	max(amt)	40	50	30	50	40	50	50	NULL	NULL	50
+Grand Total	Grand Total	sum(amt)	40	67	40	147	42	68	110	NULL	NULL	257
+
+# rows=2 columns=2 values=2 values_axis=rows with all totals, sort by value_names, then a calculated column
+query IIIIIIIIIIIII
+FROM pivot_table(['sort_data'], ['sum(amt)', 'max(amt)'], ['region', 'product'], ['yr', 'channel'], [], values_axis := 'rows', sort := ['value_names', '"Grand Total" desc nulls first'], subtotals := true, grand_totals := true, column_subtotals := true, column_grand_totals := true)
+----
+East	Bolt	max(amt)	NULL	50	NULL	50	NULL	50	50	NULL	NULL	50
+East	Bolt	sum(amt)	NULL	50	NULL	50	NULL	50	50	NULL	NULL	100
+East	Anvil	max(amt)	NULL	NULL	10	10	NULL	NULL	NULL	NULL	NULL	10
+East	Anvil	sum(amt)	NULL	NULL	10	10	NULL	NULL	NULL	NULL	NULL	10
+East	NULL	max(amt)	NULL	7	NULL	7	NULL	NULL	NULL	NULL	NULL	7
+East	NULL	sum(amt)	NULL	7	NULL	7	NULL	NULL	NULL	NULL	NULL	7
+East	Cog	max(amt)	NULL	NULL	NULL	NULL	NULL	5	5	NULL	NULL	5
+East	Cog	sum(amt)	NULL	NULL	NULL	NULL	NULL	5	5	NULL	NULL	5
+East	Subtotal	max(amt)	NULL	50	10	50	NULL	50	50	NULL	NULL	50
+East	Subtotal	sum(amt)	NULL	57	10	67	NULL	55	55	NULL	NULL	122
+North	Bolt	max(amt)	40	NULL	NULL	40	NULL	NULL	NULL	NULL	NULL	40
+North	Bolt	sum(amt)	40	NULL	NULL	40	NULL	NULL	NULL	NULL	NULL	40
+North	Cog	max(amt)	NULL	NULL	NULL	NULL	40	NULL	40	NULL	NULL	40
+North	Cog	sum(amt)	NULL	NULL	NULL	NULL	40	NULL	40	NULL	NULL	40
+North	Subtotal	max(amt)	40	NULL	NULL	40	40	NULL	40	NULL	NULL	40
+North	Subtotal	sum(amt)	40	NULL	NULL	40	40	NULL	40	NULL	NULL	80
+West	Cog	max(amt)	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL
+West	Cog	sum(amt)	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL
+West	Anvil	max(amt)	NULL	NULL	30	30	2	NULL	2	NULL	NULL	30
+West	Anvil	sum(amt)	NULL	NULL	30	30	2	NULL	2	NULL	NULL	32
+West	Bolt	max(amt)	NULL	NULL	NULL	NULL	NULL	1	1	NULL	NULL	1
+West	Bolt	sum(amt)	NULL	NULL	NULL	NULL	NULL	1	1	NULL	NULL	1
+West	Subtotal	max(amt)	NULL	NULL	30	30	2	1	2	NULL	NULL	30
+West	Subtotal	sum(amt)	NULL	NULL	30	30	2	1	3	NULL	NULL	33
+NULL	Anvil	max(amt)	NULL	NULL	NULL	NULL	NULL	12	12	NULL	NULL	12
+NULL	Anvil	sum(amt)	NULL	NULL	NULL	NULL	NULL	12	12	NULL	NULL	12
+NULL	Cog	max(amt)	NULL	10	NULL	10	NULL	NULL	NULL	NULL	NULL	10
+NULL	Cog	sum(amt)	NULL	10	NULL	10	NULL	NULL	NULL	NULL	NULL	10
+NULL	Subtotal	max(amt)	NULL	10	NULL	10	NULL	12	12	NULL	NULL	12
+NULL	Subtotal	sum(amt)	NULL	10	NULL	10	NULL	12	12	NULL	NULL	22
+Grand Total	Grand Total	max(amt)	40	50	30	50	40	50	50	NULL	NULL	50
+Grand Total	Grand Total	sum(amt)	40	67	40	147	42	68	110	NULL	NULL	257
+
+# rows=2 columns=2, subtotals=True grand_totals=False, sort by a calculated column
+query IIIIIIII
+FROM pivot_table(['sort_data'], ['sum(amt)'], ['region', 'product'], ['yr', 'channel'], [], values_axis := 'columns', sort := ['"NULL_Web" desc'], subtotals := true, grand_totals := false, column_subtotals := false, column_grand_totals := false)
+----
+NULL	Anvil	NULL	NULL	NULL	NULL	12	NULL
+NULL	Cog	NULL	10	NULL	NULL	NULL	NULL
+NULL	Subtotal	NULL	10	NULL	NULL	12	NULL
+East	NULL	NULL	7	NULL	NULL	NULL	NULL
+East	Anvil	NULL	NULL	10	NULL	NULL	NULL
+East	Bolt	NULL	50	NULL	NULL	50	NULL
+East	Cog	NULL	NULL	NULL	NULL	5	NULL
+East	Subtotal	NULL	57	10	NULL	55	NULL
+North	Bolt	40	NULL	NULL	NULL	NULL	NULL
+North	Cog	NULL	NULL	NULL	40	NULL	NULL
+North	Subtotal	40	NULL	NULL	40	NULL	NULL
+West	Anvil	NULL	NULL	30	2	NULL	NULL
+West	Bolt	NULL	NULL	NULL	NULL	1	NULL
+West	Cog	NULL	NULL	NULL	NULL	NULL	NULL
+West	Subtotal	NULL	NULL	30	2	1	NULL
+
+# rows=2 columns=2, subtotals=False grand_totals=True, sort by a calculated column
+query IIIIIIII
+FROM pivot_table(['sort_data'], ['sum(amt)'], ['region', 'product'], ['yr', 'channel'], [], values_axis := 'columns', sort := ['"NULL_Web" desc'], subtotals := false, grand_totals := true, column_subtotals := false, column_grand_totals := false)
+----
+NULL	Anvil	NULL	NULL	NULL	NULL	12	NULL
+NULL	Cog	NULL	10	NULL	NULL	NULL	NULL
+East	NULL	NULL	7	NULL	NULL	NULL	NULL
+East	Anvil	NULL	NULL	10	NULL	NULL	NULL
+East	Bolt	NULL	50	NULL	NULL	50	NULL
+East	Cog	NULL	NULL	NULL	NULL	5	NULL
+North	Bolt	40	NULL	NULL	NULL	NULL	NULL
+North	Cog	NULL	NULL	NULL	40	NULL	NULL
+West	Anvil	NULL	NULL	30	2	NULL	NULL
+West	Bolt	NULL	NULL	NULL	NULL	1	NULL
+West	Cog	NULL	NULL	NULL	NULL	NULL	NULL
+Grand Total	Grand Total	40	67	40	42	68	NULL
+
+# Hand-picked cases
+
+statement ok
+SET VARIABLE pivot_table_column_values = pivot_table_column_values(['sort_data'], ['yr'], [])
+
+# sort is the 7th parameter, so it can be passed positionally (after values_axis, before the booleans)
+query II
+FROM pivot_table(['sort_data'], ['sum(amt)'], ['region'], [], [], 'columns', ['"sum(amt)" desc'])
+----
+East	122
+North	80
+West	33
+NULL	22
+
+# Sort by the column grand total (calculated after pivoting); the row grand total stays last
+query IIIII
+FROM pivot_table(['sort_data'], ['sum(amt)'], ['region'], ['yr'], [], sort := ['"Grand Total" desc'], grand_totals := true, column_grand_totals := true)
+----
+East	67	55	NULL	122
+North	40	40	NULL	80
+West	30	3	NULL	33
+NULL	10	12	NULL	22
+Grand Total	147	110	NULL	257
+
+# Sort by an expression over pivoted-out columns
+query IIII
+FROM pivot_table(['sort_data'], ['sum(amt)'], ['product'], ['yr'], [], sort := ['coalesce("2022", 0) - coalesce("2023", 0) desc', 'product'])
+----
+Bolt	90	51	NULL
+Anvil	40	14	NULL
+NULL	7	NULL	NULL
+Cog	10	45	NULL
+
+# A NULL sort is the default order
+query II
+FROM pivot_table(['sort_data'], ['sum(amt)'], ['region'], [], [], sort := NULL)
+----
+NULL	22
+East	122
+North	80
+West	33
+
+# pivot_table_show_sql includes the sorting
+query I
+SELECT sql_string LIKE '%__pivot_rank%' FROM pivot_table_show_sql(['sort_data'], ['sum(amt)'], ['region'], [], [], sort := ['region desc'])
+----
+true
+
+# No sorting SQL without the sort parameter
+query I
+SELECT sql_string LIKE '%__pivot_rank%' FROM pivot_table_show_sql(['sort_data'], ['sum(amt)'], ['region'], [], [])
+----
+false
+
+# Sort expressions refer to the output columns of the pivot, not to the columns of the source table
+statement error
+FROM pivot_table(['sort_data'], ['sum(amt)'], ['region'], [], [], sort := ['amt desc'])
+----
+Referenced column "amt" not found
+
+# Sort expressions are escaped like values: semicolons are replaced (so only a single statement can run), which makes this a syntax error
+statement error
+FROM pivot_table(['sort_data'], ['sum(amt)'], ['region'], [], [], sort := ['region; DROP TABLE sort_data'])
+----
+syntax error at or near "semicolons"
+
+# The table still exists
+query I
+SELECT count(*) FROM sort_data
+----
+13

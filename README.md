@@ -23,9 +23,10 @@ The `pivot_table` function accepts the parameters:
 * rows
 * columns
 * filters
+* values_axis
+* sort: a list of `ORDER BY` expressions for the output rows (Ex: `['product_line desc', '"sum(revenue)" desc']`). See below.
 * subtotals: add a subtotal row for each group of the `rows` parameter (except the innermost)
 * grand_totals: add a grand total row
-* values_axis
 * column_values: the combinations of values of the `columns` parameter to pivot out, as a list of lists
   (Ex: `[['2022', 'Q1'], ['2022', 'Q2']]`). Defaults to the `pivot_table_column_values` variable.
   Pass a list or any other variable instead, for example `column_values := $my_column_values`.
@@ -169,6 +170,48 @@ The `Grand Total` average (166.5) is the average of all 24 rows of data, not the
 A data value equal to `Total` at an inner level of the `columns` parameter would share its name with a subtotal column,
 so avoid that value (or rename it) when using `column_subtotals`.
 
+### Sorting
+The `sort` parameter takes a list of `ORDER BY` expressions, each optionally followed by `asc` / `desc` and
+`nulls first` / `nulls last` (Ex: `'product_line desc'`, `'"2022_Q1" + "2022_Q2" desc nulls first'`).
+The expressions are evaluated against the output of the pivot, so they can refer to:
+* the fields of the `rows` parameter (Ex: `'product_line desc'`)
+* calculated columns, by their output names, in double quotes when they are not simple identifiers:
+  a value (Ex: `'"sum(revenue)" desc'`), a pivoted-out column (Ex: `'"2022_Q1" desc'`), or a column total (Ex: `'"Grand Total" desc'`)
+* `value_names`, when `values_axis := 'rows'`
+* any SQL expression over those columns
+
+Rows that tie on every sort expression keep their default order. Like Excel, sorting respects the row totals:
+groups of the `rows` parameter are ordered by their subtotal row and stay together, subtotal rows stay below their group,
+and grand totals stay last. (Without `subtotals`, rows are sorted individually.) With `values_axis := 'rows'`, a group is
+ordered by its first subtotal row in sort order, so lead with `'value_names'` to choose which value orders the groups.
+When row totals are in use, the row fields are VARCHAR (to hold the `Subtotal` and `Grand Total` labels), so they sort as text.
+
+```sql
+SET VARIABLE pivot_table_column_values = pivot_table_column_values(['business_metrics'], ['year'], []);
+
+FROM pivot_table(['business_metrics'],
+                 ['sum(revenue)'],
+                 ['product_line', 'product'],
+                 ['year'],
+                 [],
+                 sort := ['"Grand Total" desc'],
+                 subtotals := true,
+                 grand_totals := true,
+                 column_grand_totals := true
+                 );
+```
+
+| product_line         | product       | 2022 | 2023 | Grand Total |
+|----------------------|---------------|------|------|-------------|
+| Waterfowl watercraft | Duck boats    | 1000 | 2600 | 3600        |
+| Waterfowl watercraft | Subtotal      | 1000 | 2600 | 3600        |
+| Duck Duds            | Duck suits    | 100  | 260  | 360         |
+| Duck Duds            | Duck neckties | 10   | 26   | 36          |
+| Duck Duds            | Subtotal      | 110  | 286  | 396         |
+| Grand Total          | Grand Total   | 1110 | 2886 | 3996        |
+
+Sort expressions are escaped like the `values` parameter (no semicolons, and `query()` runs a single read-only statement).
+
 ## Building
 This extension uses the DuckDB C extension API, so building it does not require building DuckDB.
 Macro registration is part of the V2 C API, which is unstable in DuckDB 2.0: the binary is pinned to
@@ -220,6 +263,13 @@ make test_debug
 values_axis and all row/column total flags) against plain `GROUP BY` queries on the raw data:
 ```sh
 make verify_totals
+```
+
+`test/python/verify_sort.py` checks the order of the rows for every combination of 0, 1 or 2 fields in the rows, columns and
+values parameters, with 0, 1 and 2 sort expressions (row fields, calculated columns, `value_names` and expressions), both
+values axes and the row and column total flags, against an independent ordering oracle:
+```sh
+make verify_sort
 ```
 
 ### Installing the deployed binaries

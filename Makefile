@@ -34,3 +34,7 @@ clean_all: clean clean_configure
 # Cross-check pivot_table (including all row and column totals) against plain GROUP BY queries
 verify_totals: debug
 	$(PYTHON_VENV_BIN) test/python/verify_totals.py build/debug/$(EXTENSION_NAME).duckdb_extension
+
+# Check the order of the rows produced by the sort parameter against an independent oracle
+verify_sort: debug
+	$(PYTHON_VENV_BIN) test/python/verify_sort.py build/debug/$(EXTENSION_NAME).duckdb_extension

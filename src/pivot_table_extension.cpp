@@ -20,7 +20,7 @@ DUCKDB_EXTENSION_EXTERN
 
 namespace {
 
-enum DefaultKind { NO_DEFAULT, NULL_DEFAULT, FALSE_DEFAULT, TRUE_DEFAULT, VARCHAR_DEFAULT };
+enum DefaultKind { NO_DEFAULT, NULL_DEFAULT, FALSE_DEFAULT, TRUE_DEFAULT, VARCHAR_DEFAULT, EMPTY_LIST_DEFAULT };
 
 struct MacroParameter {
 	const char *name;
@@ -162,6 +162,12 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
                     ', ')||', '
                 ELSE coalesce(dq_concat(rows, ', ')||',', '') 
                 END ||'
+
+            -- The level of the row (the number of leading fields of the rows parameter that are not totaled), used by sort_pivot_sql
+            '||CASE WHEN (subtotals OR grand_totals) AND length(rows) > 0 THEN
+                length(rows) || ' - (' || nq_concat(list_transform(rows, lambda r: 'GROUPING(' || dq(r) || ')'), ' + ') || ')'
+                ELSE length(rows)::VARCHAR
+                END ||' AS __pivot_row_level,
             
             -- VALUES 
             -- If values_axis is columns, then just have a separate column for each value
@@ -253,6 +259,7 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
         --     keep the leading row fields and name the others Subtotal or Grand Total
         --   * a column level (see total_levels): the column that each row is pivoted into, __pivot_column
         --     (see pivot_column_value_sql), is the column subtotal or grand total column
+        -- The row level is kept as __pivot_row_level (used by sort_pivot_sql).
         -- The raw columns are left untouched, so the values parameter always aggregates the raw data.
         nq_concat(
             flatten(list_transform(
@@ -265,7 +272,8 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
                         1 AS dummy_column' ||
                         coalesce(',
                         ' || row_label_sql(rows, row_level, row_totals := (subtotals OR grand_totals) AND length(rows) > 0), '') || ',
-                        ' || pivot_column_value_sql(columns, column_level) || ' AS __pivot_column' || extra_select || '
+                        ' || pivot_column_value_sql(columns, column_level) || ' AS __pivot_column,
+                        ' || row_level || ' AS __pivot_row_level' || extra_select || '
 
                     -- FILTERS
                     ' || coalesce('WHERE 1=1 AND ' || nq_concat(filters, ' AND '), '')
@@ -298,7 +306,7 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
             '|| coalesce('USING '||nq_concat(values, ', '), '')||'
 
             -- ROWS
-            GROUP BY dummy_column' || coalesce(', ' || nq_concat(row_label_columns(rows), ', '), '') || '
+            GROUP BY dummy_column' || coalesce(', ' || nq_concat(row_label_columns(rows), ', '), '') || ', __pivot_row_level
             ORDER BY ALL NULLS FIRST LIMIT 10000000000
         )
         ' || row_labels_select(rows, row_totals := (subtotals OR grand_totals) AND length(rows) > 0) || '
@@ -332,7 +340,7 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
                         USING '|| nq(i) ||'
 
                         -- ROWS
-                        GROUP BY dummy_column' || coalesce(', ' || nq_concat(row_label_columns(rows), ', '), '') || ', value_names
+                        GROUP BY dummy_column' || coalesce(', ' || nq_concat(row_label_columns(rows), ', '), '') || ', __pivot_row_level, value_names
                     )
                     '
                 ),
@@ -341,6 +349,50 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
         ), ordered_pivot AS (FROM raw_pivot ORDER BY ALL NULLS FIRST LIMIT 10000000000)
         ' || row_labels_select(rows, row_totals := (subtotals OR grand_totals) AND length(rows) > 0) || '
         FROM ordered_pivot'
+    )"},
+    {DUCKDB_V2_MACRO_FUNCTION_TYPE_SCALAR, "sort_pivot_sql",
+     {{"pivot_sql", NO_DEFAULT, nullptr}, {"rows", NO_DEFAULT, nullptr}, {"sort", NO_DEFAULT, nullptr}, {"value_names", FALSE_DEFAULT, nullptr}},
+     R"(
+        -- Sort the output of a pivot (pivot_sql) by the sort parameter: a list of ORDER BY expressions, such as
+        -- 'product_line desc' or '"2022_Q1" + "2022_Q2" desc nulls first'. The expressions are evaluated against the
+        -- output columns of the pivot (the row fields, value_names, and the value or pivoted-out columns by their output names).
+        -- If the sort parameter is empty, pivot_sql is returned unchanged.
+        --
+        -- Like Excel, sorting respects the row subtotals and grand totals:
+        --   * every row is ranked against the other rows at its level (see total_levels) by the sort expressions,
+        --     then by the row fields and value_names, which keeps ties in their default order (__pivot_rank)
+        --   * groups of the rows parameter are ordered by the rank of their subtotal row (__pivot_sort_<level>;
+        --     with values_axis := 'rows', the first of their subtotal rows), so groups stay together,
+        --     subtotal rows stay below their group, and grand total rows stay last
+        --   * without subtotals there are no groups, so the detail rows are simply sorted (above any grand total rows)
+        CASE WHEN coalesce(length(sort), 0) = 0 THEN pivot_sql
+        ELSE
+            'WITH __pivot_output AS (
+                ' || pivot_sql || '
+            ), __pivot_ranked AS (
+                SELECT *, row_number() OVER (
+                    PARTITION BY __pivot_row_level
+                    ORDER BY ' || nq_concat(sort, ', ') ||
+                        coalesce(', ' || nq_concat(list_transform(rows, lambda r: dq(r) || ' ASC NULLS FIRST'), ', '), '') ||
+                        CASE WHEN value_names THEN ', value_names ASC NULLS FIRST' ELSE '' END || '
+                ) AS __pivot_rank
+                FROM __pivot_output
+            )' ||
+            CASE WHEN length(rows) = 0 THEN '
+            SELECT * EXCLUDE (__pivot_rank) FROM __pivot_ranked ORDER BY __pivot_rank'
+            ELSE ', __pivot_sort_keys AS (
+                SELECT *, ' || nq_concat(list_transform(rows, lambda r, i:
+                    'min(__pivot_rank) FILTER (WHERE __pivot_row_level = ' || i || ') OVER (PARTITION BY ' ||
+                        nq_concat(dq_list(rows[1:i]), ', ') || ') AS __pivot_sort_' || i), ',
+                    ') || '
+                FROM __pivot_ranked
+            )
+            SELECT * EXCLUDE (__pivot_rank, ' || nq_concat(list_transform(rows, lambda r, i: '__pivot_sort_' || i), ', ') || ')
+            FROM __pivot_sort_keys
+            ORDER BY ' || nq_concat(list_transform(rows, lambda r, i:
+                    '__pivot_row_level < ' || i || ', __pivot_sort_' || i), ', ') || ', __pivot_rank'
+            END
+        END
     )"},
     {DUCKDB_V2_MACRO_FUNCTION_TYPE_SCALAR, "pivot_table_column_values",
      {{"table_names", NO_DEFAULT, nullptr}, {"columns", NO_DEFAULT, nullptr}, {"filters", NO_DEFAULT, nullptr}},
@@ -381,7 +433,7 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
         END
     )"},
     {DUCKDB_V2_MACRO_FUNCTION_TYPE_SCALAR, "pivot_table_sql",
-     {{"table_names", NO_DEFAULT, nullptr}, {"values", NO_DEFAULT, nullptr}, {"rows", NO_DEFAULT, nullptr}, {"columns", NO_DEFAULT, nullptr}, {"filters", NO_DEFAULT, nullptr}, {"values_axis", VARCHAR_DEFAULT, "columns"}, {"subtotals", FALSE_DEFAULT, nullptr}, {"grand_totals", FALSE_DEFAULT, nullptr}, {"column_values", NULL_DEFAULT, nullptr}, {"column_subtotals", FALSE_DEFAULT, nullptr}, {"column_grand_totals", FALSE_DEFAULT, nullptr}},
+     {{"table_names", NO_DEFAULT, nullptr}, {"values", NO_DEFAULT, nullptr}, {"rows", NO_DEFAULT, nullptr}, {"columns", NO_DEFAULT, nullptr}, {"filters", NO_DEFAULT, nullptr}, {"values_axis", VARCHAR_DEFAULT, "columns"}, {"sort", EMPTY_LIST_DEFAULT, nullptr}, {"subtotals", FALSE_DEFAULT, nullptr}, {"grand_totals", FALSE_DEFAULT, nullptr}, {"column_values", NULL_DEFAULT, nullptr}, {"column_subtotals", FALSE_DEFAULT, nullptr}, {"column_grand_totals", FALSE_DEFAULT, nullptr}},
      R"(
         -- Build the SQL string that pivot_table executes.
         -- If the columns parameter is populated, a PIVOT statement will be executed.
@@ -389,6 +441,8 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
         -- The values_axis describes which axis to put multiple values parameters onto.
         --    Ex: If values:=['sum(col1)', 'max(col2)'], should we have a separate column for each value or a separate row?
         -- If columns are passed in, the values axis should be handled differently, so there are 2 cases for the different values_axis parameters
+        -- The result is then sorted by the sort parameter, if any (see sort_pivot_sql).
+        sort_pivot_sql(
         CASE WHEN length(columns) = 0 THEN
             no_columns(table_names, values, rows, filters, values_axis := values_axis, subtotals := subtotals, grand_totals := grand_totals)
         WHEN values_axis = 'columns' OR length(values) = 0 THEN
@@ -399,30 +453,32 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
             columns_values_axis_rows(table_names, values, rows, columns, filters, values_axis := 'rows',
                 subtotals := subtotals, grand_totals := grand_totals, column_values := resolve_column_values(columns, column_values),
                 column_subtotals := column_subtotals, column_grand_totals := column_grand_totals)
-        END
+        END,
+        rows, sort, value_names := values_axis = 'rows' AND length(values) > 0)
     )"},
     {DUCKDB_V2_MACRO_FUNCTION_TYPE_TABLE, "pivot_table",
-     {{"table_names", NO_DEFAULT, nullptr}, {"values", NO_DEFAULT, nullptr}, {"rows", NO_DEFAULT, nullptr}, {"columns", NO_DEFAULT, nullptr}, {"filters", NO_DEFAULT, nullptr}, {"values_axis", VARCHAR_DEFAULT, "columns"}, {"subtotals", FALSE_DEFAULT, nullptr}, {"grand_totals", FALSE_DEFAULT, nullptr}, {"column_values", NULL_DEFAULT, nullptr}, {"column_subtotals", FALSE_DEFAULT, nullptr}, {"column_grand_totals", FALSE_DEFAULT, nullptr}},
+     {{"table_names", NO_DEFAULT, nullptr}, {"values", NO_DEFAULT, nullptr}, {"rows", NO_DEFAULT, nullptr}, {"columns", NO_DEFAULT, nullptr}, {"filters", NO_DEFAULT, nullptr}, {"values_axis", VARCHAR_DEFAULT, "columns"}, {"sort", EMPTY_LIST_DEFAULT, nullptr}, {"subtotals", FALSE_DEFAULT, nullptr}, {"grand_totals", FALSE_DEFAULT, nullptr}, {"column_values", NULL_DEFAULT, nullptr}, {"column_subtotals", FALSE_DEFAULT, nullptr}, {"column_grand_totals", FALSE_DEFAULT, nullptr}},
      R"(
         -- Dynamically build up a SQL string (see pivot_table_sql) then execute it using the query function.
         -- This function only requires one of these three lists to have at least one element: rows, values, columns.
         -- The filters list is optional.
+        -- sort is a list of ORDER BY expressions over the output columns (see sort_pivot_sql).
         -- subtotals and grand_totals add totals of the rows parameter (extra rows).
         -- column_subtotals and column_grand_totals add totals of the columns parameter (extra columns).
         -- column_values defaults to the pivot_table_column_values variable (see pivot_table_column_values).
         FROM query(
-            pivot_table_sql(table_names, values, rows, columns, filters, values_axis := values_axis,
+            pivot_table_sql(table_names, values, rows, columns, filters, values_axis := values_axis, sort := sort,
                 subtotals := subtotals, grand_totals := grand_totals, column_values := column_values,
                 column_subtotals := column_subtotals, column_grand_totals := column_grand_totals)
         )
-        SELECT * EXCLUDE (dummy_column)
+        SELECT * EXCLUDE (dummy_column, __pivot_row_level)
     )"},
     {DUCKDB_V2_MACRO_FUNCTION_TYPE_TABLE, "pivot_table_show_sql",
-     {{"table_names", NO_DEFAULT, nullptr}, {"values", NO_DEFAULT, nullptr}, {"rows", NO_DEFAULT, nullptr}, {"columns", NO_DEFAULT, nullptr}, {"filters", NO_DEFAULT, nullptr}, {"values_axis", VARCHAR_DEFAULT, "columns"}, {"subtotals", FALSE_DEFAULT, nullptr}, {"grand_totals", FALSE_DEFAULT, nullptr}, {"column_values", NULL_DEFAULT, nullptr}, {"column_subtotals", FALSE_DEFAULT, nullptr}, {"column_grand_totals", FALSE_DEFAULT, nullptr}},
+     {{"table_names", NO_DEFAULT, nullptr}, {"values", NO_DEFAULT, nullptr}, {"rows", NO_DEFAULT, nullptr}, {"columns", NO_DEFAULT, nullptr}, {"filters", NO_DEFAULT, nullptr}, {"values_axis", VARCHAR_DEFAULT, "columns"}, {"sort", EMPTY_LIST_DEFAULT, nullptr}, {"subtotals", FALSE_DEFAULT, nullptr}, {"grand_totals", FALSE_DEFAULT, nullptr}, {"column_values", NULL_DEFAULT, nullptr}, {"column_subtotals", FALSE_DEFAULT, nullptr}, {"column_grand_totals", FALSE_DEFAULT, nullptr}},
      R"(
         -- Show the SQL that pivot_table would have executed.
         -- Useful for debugging or understanding the inner workings of pivot_table.
-        SELECT pivot_table_sql(table_names, values, rows, columns, filters, values_axis := values_axis,
+        SELECT pivot_table_sql(table_names, values, rows, columns, filters, values_axis := values_axis, sort := sort,
                 subtotals := subtotals, grand_totals := grand_totals, column_values := column_values,
                 column_subtotals := column_subtotals, column_grand_totals := column_grand_totals) AS sql_string
     )"},
@@ -437,7 +493,7 @@ duckdb_v2_str ToStr(const char *text) {
 }
 
 bool CreateDefaultValue(duckdb_v2_factory_handle factory, duckdb_v2_logical_type_handle null_type,
-                        const MacroParameter &parameter, duckdb_v2_value_handle *out_value,
+                        duckdb_v2_logical_type_handle varchar_type, const MacroParameter &parameter, duckdb_v2_value_handle *out_value,
                         duckdb_v2_error_info_handle *err) {
 	*out_value = nullptr;
 	switch (parameter.default_kind) {
@@ -453,13 +509,15 @@ bool CreateDefaultValue(duckdb_v2_factory_handle factory, duckdb_v2_logical_type
 		auto text = ToStr(parameter.varchar_default);
 		return duckdb_v2_value_create_varchar(factory, &text, out_value, err) == DUCKDB_V2_ERROR_NONE;
 	}
+	case EMPTY_LIST_DEFAULT:
+		return duckdb_v2_value_create_list(factory, varchar_type, nullptr, 0, out_value, err) == DUCKDB_V2_ERROR_NONE;
 	}
 	return false;
 }
 
 bool RegisterMacro(duckdb_v2_extension_handle extension, duckdb_v2_factory_handle factory,
                    duckdb_v2_logical_type_handle any_type, duckdb_v2_logical_type_handle null_type,
-                   const PivotTableMacro &macro,
+                   duckdb_v2_logical_type_handle varchar_type, const PivotTableMacro &macro,
                    duckdb_v2_error_info_handle *err) {
 	duckdb_v2_macro_function_handle function = nullptr;
 	bool success = false;
@@ -482,7 +540,7 @@ bool RegisterMacro(duckdb_v2_extension_handle extension, duckdb_v2_factory_handl
 		bool parameters_added = true;
 		for (const auto &parameter : macro.parameters) {
 			duckdb_v2_value_handle default_value;
-			if (!CreateDefaultValue(factory, null_type, parameter, &default_value, err)) {
+			if (!CreateDefaultValue(factory, null_type, varchar_type, parameter, &default_value, err)) {
 				parameters_added = false;
 				break;
 			}
@@ -515,17 +573,22 @@ DUCKDB_EXTENSION_ENTRYPOINT(duckdb_v2_extension_handle extension, duckdb_v2_cont
 	}
 	duckdb_v2_logical_type_handle any_type = nullptr;
 	duckdb_v2_logical_type_handle null_type = nullptr;
+	duckdb_v2_logical_type_handle varchar_type = nullptr;
 	auto null_type_text = ToStr("VARCHAR[][]");
 	if (duckdb_v2_factory_create_type_from_id(factory, DUCKDB_V2_LOGICAL_TYPE_ID_ANY, nullptr, nullptr, 0, &any_type,
 	                                          err) == DUCKDB_V2_ERROR_NONE &&
 	    // NULL defaults are only used for column_values (lists of combinations of values), typed as VARCHAR[][]
-	    duckdb_v2_factory_create_type_from_text(factory, &null_type_text, &null_type, err) == DUCKDB_V2_ERROR_NONE) {
+	    duckdb_v2_factory_create_type_from_text(factory, &null_type_text, &null_type, err) == DUCKDB_V2_ERROR_NONE &&
+	    // The element type of the empty list default of the sort parameter
+	    duckdb_v2_factory_create_type_from_id(factory, DUCKDB_V2_LOGICAL_TYPE_ID_VARCHAR, nullptr, nullptr, 0,
+	                                          &varchar_type, err) == DUCKDB_V2_ERROR_NONE) {
 		for (const auto &macro : PIVOT_TABLE_MACROS) {
-			if (!RegisterMacro(extension, factory, any_type, null_type, macro, err)) {
+			if (!RegisterMacro(extension, factory, any_type, null_type, varchar_type, macro, err)) {
 				break;
 			}
 		}
 	}
+	duckdb_v2_logical_type_destroy(&varchar_type);
 	duckdb_v2_logical_type_destroy(&null_type);
 	duckdb_v2_logical_type_destroy(&any_type);
 }
