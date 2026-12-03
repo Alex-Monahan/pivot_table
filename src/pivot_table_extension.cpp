@@ -263,20 +263,16 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
         -- as a literal, named after its values joined with _ (NULLs are named NULL). Subtotals append _Total
         -- (Ex: 2022_Total), and the grand total is named Grand Total. If two columns get the same name
         -- (Ex: a value Total next to a subtotal), DuckDB appends _1 to the second one.
-        -- A PIVOT needs at least one column, so an empty list (Ex: the filters match no rows) is an error.
-        coalesce(
-            nullif(array_to_string(list_transform(
-                pivot_column_keys(column_values, column_subtotals := column_subtotals, column_grand_totals := column_grand_totals),
-                lambda key:
-                    '[' || array_to_string(list_transform(key, lambda x: coalesce(sq(x), 'NULL')), ', ') || ']::VARCHAR[] AS ' ||
-                    dq(CASE WHEN length(key) = 0 THEN 'Grand Total'
-                        -- (An empty name is not a valid identifier: name it '', as DuckDB does for an empty value)
-                        ELSE coalesce(nullif(array_to_string(list_transform(key, lambda x: coalesce(x, 'NULL')), '_')
-                            || CASE WHEN length(key) < length(columns) THEN '_Total' ELSE '' END, ''), '''''')
-                        END)
-            ), ', '), ''),
-            error('pivot_table: there are no values of the columns parameter to pivot out, because column_values ' ||
-                  '(by default the pivot_table_column_values variable) is empty. Do the filters match any rows?'))
+        array_to_string(list_transform(
+            pivot_column_keys(column_values, column_subtotals := column_subtotals, column_grand_totals := column_grand_totals),
+            lambda key:
+                '[' || array_to_string(list_transform(key, lambda x: coalesce(sq(x), 'NULL')), ', ') || ']::VARCHAR[] AS ' ||
+                dq(CASE WHEN length(key) = 0 THEN 'Grand Total'
+                    -- (An empty name is not a valid identifier: name it '', as DuckDB does for an empty value)
+                    ELSE coalesce(nullif(array_to_string(list_transform(key, lambda x: coalesce(x, 'NULL')), '_')
+                        || CASE WHEN length(key) < length(columns) THEN '_Total' ELSE '' END, ''), '''''')
+                    END)
+        ), ', ')
     )"},
     {DUCKDB_V2_MACRO_FUNCTION_TYPE_SCALAR, "pivot_source_sql",
      {{"table_names", NO_DEFAULT, nullptr}, {"rows", NO_DEFAULT, nullptr}, {"columns", NO_DEFAULT, nullptr}, {"filters", NO_DEFAULT, nullptr}, {"extra_select", NO_DEFAULT, nullptr}, {"subtotals", FALSE_DEFAULT, nullptr}, {"grand_totals", FALSE_DEFAULT, nullptr}, {"column_subtotals", FALSE_DEFAULT, nullptr}, {"column_grand_totals", FALSE_DEFAULT, nullptr}},
@@ -313,16 +309,25 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
             '
         )
     )"},
-    {DUCKDB_V2_MACRO_FUNCTION_TYPE_SCALAR, "columns_values_axis_columns",
-     {{"table_names", NO_DEFAULT, nullptr}, {"values", NO_DEFAULT, nullptr}, {"rows", NO_DEFAULT, nullptr}, {"columns", NO_DEFAULT, nullptr}, {"filters", NO_DEFAULT, nullptr}, {"values_axis", VARCHAR_DEFAULT, "columns"}, {"subtotals", FALSE_DEFAULT, nullptr}, {"grand_totals", FALSE_DEFAULT, nullptr}, {"column_values", NULL_DEFAULT, nullptr}, {"column_subtotals", FALSE_DEFAULT, nullptr}, {"column_grand_totals", FALSE_DEFAULT, nullptr}},
+    {DUCKDB_V2_MACRO_FUNCTION_TYPE_SCALAR, "pivot_group_by_sql",
+     {{"rows", NO_DEFAULT, nullptr}, {"value_names", FALSE_DEFAULT, nullptr}},
      R"(
-        -- If columns are being pivoted outward (the columns parameter is in use), and the values_axis is columns, use a PIVOT statement.
-        -- The PIVOT is wrapped in a CTE so that the row label columns can be renamed to the names of the row fields.
-        'WITH raw_pivot AS (
-            PIVOT (
-                ' || pivot_source_sql(table_names, rows, columns, filters, '',
-                    subtotals := subtotals, grand_totals := grand_totals,
-                    column_subtotals := column_subtotals, column_grand_totals := column_grand_totals) || '
+        -- The columns that identify a row of a pivot (see pivot_or_group_sql)
+        sql_concat(['dummy_column'] || row_label_columns(rows) || ['__pivot_row_level']
+            || CASE WHEN value_names THEN ['value_names'] ELSE [] END, ', ')
+    )"},
+    {DUCKDB_V2_MACRO_FUNCTION_TYPE_SCALAR, "pivot_or_group_sql",
+     {{"source_sql", NO_DEFAULT, nullptr}, {"using_sql", NO_DEFAULT, nullptr}, {"rows", NO_DEFAULT, nullptr}, {"columns", NO_DEFAULT, nullptr}, {"column_values", NO_DEFAULT, nullptr}, {"value_names", FALSE_DEFAULT, nullptr}, {"column_subtotals", FALSE_DEFAULT, nullptr}, {"column_grand_totals", FALSE_DEFAULT, nullptr}},
+     R"(
+        -- PIVOT the data (source_sql, see pivot_source_sql) into one column per key (see pivot_in_sql), aggregated by
+        -- using_sql, with one row per row labels (see row_label_sql) and level, and per value name if value_names.
+        -- A PIVOT needs at least one column, so if there are no keys (Ex: the filters match no rows, so column_values
+        -- is empty), the same rows are returned without any pivoted-out column. That leaves nothing to show if there
+        -- are neither row fields nor value names, which is an error.
+        CASE WHEN length(pivot_column_keys(column_values, column_subtotals := column_subtotals,
+                column_grand_totals := column_grand_totals)) > 0 THEN
+            'PIVOT (
+                ' || source_sql || '
             )
             -- COLUMNS
             -- The values to pivot out must be listed explicitly, in display order (see pivot_in_sql)
@@ -330,11 +335,36 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
                     column_subtotals := column_subtotals, column_grand_totals := column_grand_totals) || ')
 
             -- VALUES
-            -- If values are passed in, use one or more values as summary metrics
-            '|| coalesce('USING '||values_sql(values), '')||'
+            ' || using_sql || '
 
             -- ROWS
-            GROUP BY dummy_column' || coalesce(', ' || sql_concat(row_label_columns(rows), ', '), '') || ', __pivot_row_level
+            GROUP BY ' || pivot_group_by_sql(rows, value_names)
+        WHEN length(rows) > 0 OR value_names THEN
+            'SELECT ' || pivot_group_by_sql(rows, value_names) || '
+            FROM (
+                ' || source_sql || '
+            )
+            GROUP BY ALL'
+        ELSE
+            error('pivot_table: there are no values of the columns parameter to pivot out, because column_values ' ||
+                  '(by default the pivot_table_column_values variable) is empty, and no rows parameter or values on ' ||
+                  'rows to show instead. Do the filters match any rows?')
+        END
+    )"},
+    {DUCKDB_V2_MACRO_FUNCTION_TYPE_SCALAR, "columns_values_axis_columns",
+     {{"table_names", NO_DEFAULT, nullptr}, {"values", NO_DEFAULT, nullptr}, {"rows", NO_DEFAULT, nullptr}, {"columns", NO_DEFAULT, nullptr}, {"filters", NO_DEFAULT, nullptr}, {"values_axis", VARCHAR_DEFAULT, "columns"}, {"subtotals", FALSE_DEFAULT, nullptr}, {"grand_totals", FALSE_DEFAULT, nullptr}, {"column_values", NULL_DEFAULT, nullptr}, {"column_subtotals", FALSE_DEFAULT, nullptr}, {"column_grand_totals", FALSE_DEFAULT, nullptr}},
+     R"(
+        -- If columns are being pivoted outward (the columns parameter is in use), and the values_axis is columns, use a PIVOT statement.
+        -- The PIVOT is wrapped in a CTE so that the row label columns can be renamed to the names of the row fields.
+        'WITH raw_pivot AS (
+            ' || pivot_or_group_sql(
+                pivot_source_sql(table_names, rows, columns, filters, '',
+                    subtotals := subtotals, grand_totals := grand_totals,
+                    column_subtotals := column_subtotals, column_grand_totals := column_grand_totals),
+                -- If values are passed in, use one or more values as summary metrics
+                coalesce('USING ' || values_sql(values), ''),
+                rows, columns, column_values,
+                column_subtotals := column_subtotals, column_grand_totals := column_grand_totals) || '
         )
         ' || row_labels_select(rows) || '
         FROM raw_pivot'
@@ -351,22 +381,14 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
                 list_transform(values, lambda i:
                     '
                     FROM (
-                        PIVOT (
-                            ' || pivot_source_sql(table_names, rows, columns, filters, ', ' || sq(i) || ' AS value_names',
+                        ' || pivot_or_group_sql(
+                            pivot_source_sql(table_names, rows, columns, filters, ', ' || sq(i) || ' AS value_names',
                                 subtotals := subtotals, grand_totals := grand_totals,
-                                column_subtotals := column_subtotals, column_grand_totals := column_grand_totals) || '
-                        )
-                        -- COLUMNS
-                        -- The values to pivot out must be listed explicitly, in display order (see pivot_in_sql)
-                        ON __pivot_column IN (' || pivot_in_sql(columns, column_values,
-                                column_subtotals := column_subtotals, column_grand_totals := column_grand_totals) || ')
-
-                        -- VALUES
-                        -- Each PIVOT will use a single value metric
-                        USING '|| nq(i) ||'
-
-                        -- ROWS
-                        GROUP BY dummy_column' || coalesce(', ' || sql_concat(row_label_columns(rows), ', '), '') || ', __pivot_row_level, value_names
+                                column_subtotals := column_subtotals, column_grand_totals := column_grand_totals),
+                            -- Each PIVOT will use a single value metric
+                            'USING ' || nq(i),
+                            rows, columns, column_values, value_names := true,
+                            column_subtotals := column_subtotals, column_grand_totals := column_grand_totals) || '
                     )
                     '
                 ),

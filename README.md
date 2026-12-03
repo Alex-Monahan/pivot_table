@@ -32,6 +32,8 @@ The `pivot_table` function accepts the parameters:
   Values are matched by their text (`::VARCHAR`), so a value must have the type of its column (Ex: `1.0`, not `1`, for a
   DOUBLE column), and a NULL is `NULL` (not the string `'NULL'`). Defaults to the `pivot_table_column_values` variable.
   Pass a list or any other variable instead, for example `column_values := $my_column_values`.
+  If it is empty (Ex: the filters match no rows), the result has no pivoted-out columns, only the `rows` fields (and
+  `value_names`), which is an error if there are neither.
 * column_subtotals: add a subtotal column for each group of the `columns` parameter (except the innermost)
 * column_grand_totals: add a grand total column
 

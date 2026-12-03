@@ -6562,31 +6562,77 @@ SELECT getvariable('pivot_table_column_values') AS v
 ----
 []
 
-# so pivot_table raises a clear error (a PIVOT needs at least one column)
+# so pivot_table returns the rows without any pivoted-out column (a PIVOT needs at least one column): no rows here
 
-statement error
+query I
 FROM pivot_table(['my_table'], ['count(*)'], ['col1'], ['col3'], ['col1 > 100'])
 ----
-pivot_table: there are no values of the columns parameter to pivot out
 
-statement error
+query II
 FROM pivot_table(['my_table'], ['count(*)'], ['col1'], ['col3'], ['col1 > 100'], values_axis := 'rows')
 ----
-pivot_table: there are no values of the columns parameter to pivot out
 
-# The same for an empty column_values
+# With data but an empty column_values, the rows remain
 
-statement error
-FROM pivot_table(['my_table'], ['count(*)'], ['col1'], ['col3'], [], column_values := [])
+query I
+FROM pivot_table(['my_table'], ['count(*)'], ['col1'], ['col3'], ['col1 < 3'], column_values := [])
 ----
-pivot_table: there are no values of the columns parameter to pivot out
+0
+1
+2
+
+# with their value names when values_axis is rows
+
+query II
+FROM pivot_table(['my_table'], ['count(*)', 'sum(col4)'], ['col1'], ['col3'], ['col1 < 2'], column_values := [], values_axis := 'rows')
+----
+0	count(*)
+0	sum(col4)
+1	count(*)
+1	sum(col4)
+
+# and the subtotal and grand total rows
+
+query II
+FROM pivot_table(['my_table'], ['count(*)'], ['col1', 'col3'], ['col2'], ['col1 < 2'], column_values := [], subtotals := true, grand_totals := true)
+----
+0	0
+0	1
+0	Subtotal
+1	0
+1	1
+1	Subtotal
+Grand Total	Grand Total
 
 # and with column subtotals (which only exist for existing column values)
 
-statement error
-FROM pivot_table(['my_table'], ['count(*)'], ['col1'], ['col3', 'col2'], [], column_values := [], column_subtotals := true)
+query I
+FROM pivot_table(['my_table'], ['count(*)'], ['col1'], ['col3', 'col2'], ['col1 < 3'], column_values := [], column_subtotals := true)
 ----
-pivot_table: there are no values of the columns parameter to pivot out
+0
+1
+2
+
+# Without row fields nor value names there is nothing left to show, which is an error
+
+statement error
+FROM pivot_table(['my_table'], ['count(*)'], [], ['col3'], ['col1 > 100'])
+----
+pivot_table: there are no values of the columns parameter to pivot out, because column_values (by default the pivot_table_column_values variable) is empty, and no rows parameter or values on rows to show instead
+
+# but value names are shown
+
+query I
+FROM pivot_table(['my_table'], ['count(*)', 'sum(col4)'], [], ['col3'], ['col1 < 3'], column_values := [], values_axis := 'rows')
+----
+count(*)
+sum(col4)
+
+# (if the data has rows)
+
+query I
+FROM pivot_table(['my_table'], ['count(*)', 'sum(col4)'], [], ['col3'], ['col1 > 100'], values_axis := 'rows')
+----
 
 # A column grand total is a column even without column values: the result is empty, like the filtered data
 
