@@ -473,14 +473,27 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
         ELSE column_values
         END
     )"},
+    {DUCKDB_V2_MACRO_FUNCTION_TYPE_SCALAR, "cast_column_values",
+     {{"column_values", NO_DEFAULT, nullptr}},
+     R"(
+        -- column_values as VARCHAR[][], so that it can hold values of other types (Ex: [[2022], [2023]]).
+        -- Lists nested deeper, or of structs, maps or unions, would also cast, but to strings that match no column value.
+        -- (Other shapes, Ex: [2022, 2023], cannot be cast to VARCHAR[][] at all, which DuckDB reports itself.)
+        CASE WHEN regexp_matches(typeof(column_values), '(\[\d*\]){3}$|^(STRUCT|MAP|UNION)\(') THEN
+            error('pivot_table: column_values (by default the pivot_table_column_values variable) must be a list of ' ||
+                  'lists of values, one list per combination of values of the columns parameter ' ||
+                  '(Ex: [[2022, ''Q1''], [2022, ''Q2'']]), not ' || typeof(column_values))
+        ELSE column_values::VARCHAR[][]
+        END
+    )"},
     {DUCKDB_V2_MACRO_FUNCTION_TYPE_SCALAR, "resolve_column_values",
      {{"columns", NO_DEFAULT, nullptr}, {"column_values", NULL_DEFAULT, nullptr}},
      R"(
         -- The combinations of column values to pivot out: the column_values parameter if passed, otherwise the
         -- pivot_table_column_values variable. Only needed when the columns parameter is in use.
-        -- Both are cast to VARCHAR[][] before they are combined, so that either can hold other types (Ex: [[2022], [2023]]).
+        -- Both are cast to VARCHAR[][] before they are combined, so that either can hold other types.
         CASE WHEN length(columns) = 0 THEN []::VARCHAR[][]
-        ELSE check_column_values(columns, coalesce(column_values::VARCHAR[][], getvariable('pivot_table_column_values')::VARCHAR[][]))
+        ELSE check_column_values(columns, coalesce(cast_column_values(column_values), cast_column_values(getvariable('pivot_table_column_values'))))
         END
     )"},
     {DUCKDB_V2_MACRO_FUNCTION_TYPE_SCALAR, "pivot_table_sql",

@@ -7121,3 +7121,127 @@ FROM pivot_table(['my_table'], ['count(*)'], ['col1'], ['col3'], ['col1 = 1 OR c
 ----
 1	1	1
 2	1	1
+
+### column_values must be a list of lists of values
+
+statement ok
+SET VARIABLE pivot_table_column_values = pivot_table_column_values(['my_table'], ['col3'], [])
+
+# A list nested one level too deep (it would cast to VARCHAR[][], as strings that match no value)
+
+statement error
+FROM pivot_table(['my_table'], ['count(*)'], ['col1'], ['col3'], ['col1 < 3'], column_values := [[[0]], [[1]]])
+----
+pivot_table: column_values (by default the pivot_table_column_values variable) must be a list of lists of values, one list per combination of values of the columns parameter (Ex: [[2022, 'Q1'], [2022, 'Q2']]), not INTEGER[][][]
+
+# A list of lists of maps
+
+statement error
+FROM pivot_table(['my_table'], ['count(*)'], ['col1'], ['col3'], ['col1 < 3'], column_values := [[MAP {'a': 0}]])
+----
+pivot_table: column_values (by default the pivot_table_column_values variable) must be a list of lists of values
+
+# or of structs
+
+statement error
+FROM pivot_table(['my_table'], ['count(*)'], ['col1'], ['col3'], ['col1 < 3'], column_values := [[{'a': 0}]])
+----
+pivot_table: column_values (by default the pivot_table_column_values variable) must be a list of lists of values
+
+# A list of values, which DuckDB cannot cast to VARCHAR[][]
+
+statement error
+FROM pivot_table(['my_table'], ['count(*)'], ['col1'], ['col3'], ['col1 < 3'], column_values := [0, 1])
+----
+Unimplemented type for cast (INTEGER -> VARCHAR[])
+
+# A list of arrays is fine
+
+query III
+FROM pivot_table(['my_table'], ['count(*)'], ['col1'], ['col3'], ['col1 < 3'], column_values := [[0], [1]]::INTEGER[1][])
+----
+0	4	5
+1	5	5
+2	5	4
+
+# The same checks apply to the variable
+
+statement ok
+SET VARIABLE pivot_table_column_values = [[[0]], [[1]]]
+
+statement error
+FROM pivot_table(['my_table'], ['count(*)'], ['col1'], ['col3'], ['col1 < 3'])
+----
+pivot_table: column_values (by default the pivot_table_column_values variable) must be a list of lists of values, one list per combination
+
+# but only when it is used
+
+query III
+FROM pivot_table(['my_table'], ['count(*)'], ['col1'], ['col3'], ['col1 < 3'], column_values := [[0], [1]])
+----
+0	4	5
+1	5	5
+2	5	4
+
+statement ok
+SET VARIABLE pivot_table_column_values = 42
+
+statement error
+FROM pivot_table(['my_table'], ['count(*)'], ['col1'], ['col3'], ['col1 < 3'])
+----
+Unimplemented type for cast (INTEGER -> VARCHAR[][])
+
+query III
+FROM pivot_table(['my_table'], ['count(*)'], ['col1'], ['col3'], ['col1 < 3'], column_values := [[0], [1]])
+----
+0	4	5
+1	5	5
+2	5	4
+
+# and not at all without the columns parameter
+
+query II
+FROM pivot_table(['my_table'], ['count(*)'], ['col1'], [], ['col1 < 3'])
+----
+0	9
+1	10
+2	9
+
+
+### column_values are matched as text
+
+# Each value is compared with the column value cast to VARCHAR, and names the pivoted-out column the same way.
+
+statement ok
+CREATE TABLE typed_table AS FROM (VALUES (DATE '2022-01-01', true, 1), (DATE '2022-01-02', false, 2), (DATE '2022-01-02', NULL, 3)) t(d, b, n)
+
+# Dates
+
+query II
+FROM pivot_table(['typed_table'], ['sum(n)'], [], ['d'], [], column_values := [[DATE '2022-01-01'], [DATE '2022-01-02']])
+----
+1	5
+
+# Booleans and NULL
+
+query III
+FROM pivot_table(['typed_table'], ['sum(n)'], [], ['b'], [], column_values := [[false], [true], [NULL]])
+----
+2	1	3
+
+# as pivot_table_column_values finds them
+
+statement ok
+SET VARIABLE pivot_table_column_values = pivot_table_column_values(['typed_table'], ['b'], [])
+
+query I
+SELECT getvariable('pivot_table_column_values') = [['false'], ['true'], [NULL]] AS same
+----
+false
+
+# So a value of another type than the column can match nothing: 1.0 is not the text of the INTEGER 1
+
+query I
+FROM pivot_table(['my_table'], ['count(*)'], [], ['col3'], [], column_values := [[1.0]])
+----
+0
