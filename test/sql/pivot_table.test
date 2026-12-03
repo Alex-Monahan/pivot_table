@@ -6495,3 +6495,51 @@ query II
 FROM pivot_table(['my_table'], ['count(*)'], ['col1'], [], ['col1 = 1 -- a comment', 'col2 = 0'])
 ----
 1	2
+
+### column_values of other types than VARCHAR
+
+# column_values and the pivot_table_column_values variable can hold lists of any type: they are cast to VARCHAR[][].
+
+statement ok
+SET VARIABLE pivot_table_column_values = pivot_table_column_values(['my_table'], ['col3'], [])
+
+# An INTEGER[][] column_values, while the (VARCHAR[][]) variable is set
+
+query III
+FROM pivot_table(['my_table'], ['count(*)'], ['col1'], ['col3'], ['col1 < 3'], column_values := [[0], [1]])
+----
+0	4	5
+1	5	5
+2	5	4
+
+# A variable set by hand to an INTEGER[][]
+
+statement ok
+SET VARIABLE pivot_table_column_values = [[0], [1]]
+
+# is used by default
+
+query III
+FROM pivot_table(['my_table'], ['count(*)'], ['col1'], ['col3'], ['col1 < 3'])
+----
+0	4	5
+1	5	5
+2	5	4
+
+# and a VARCHAR[][] column_values still takes precedence over it
+
+query III
+FROM pivot_table(['my_table'], ['count(*)'], ['col1'], ['col3'], ['col1 < 3'], column_values := [['0'], ['1']])
+----
+0	4	5
+1	5	5
+2	5	4
+
+# Only the listed values are pivoted out
+
+query II
+FROM pivot_table(['my_table'], ['count(*)'], ['col1'], ['col3'], ['col1 < 3'], column_values := [[1]])
+----
+0	5
+1	5
+2	4

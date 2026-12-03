@@ -431,13 +431,14 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
      R"(
         -- The combinations of column values to pivot out: the column_values parameter if passed, otherwise the
         -- pivot_table_column_values variable. Only needed when the columns parameter is in use.
+        -- Both are cast to VARCHAR[][] before they are combined, so that either can hold other types (Ex: [[2022], [2023]]).
         CASE WHEN length(columns) = 0 THEN []::VARCHAR[][]
-        WHEN coalesce(column_values, getvariable('pivot_table_column_values')) IS NULL THEN
+        WHEN coalesce(column_values::VARCHAR[][], getvariable('pivot_table_column_values')::VARCHAR[][]) IS NULL THEN
             -- (The list cannot be computed inline: query() does not accept subqueries, so it is computed in a prior statement)
             error('pivot_table: when the columns parameter is in use, the values to pivot out must be known in advance. ' ||
                   'First run: SET VARIABLE pivot_table_column_values = pivot_table_column_values(table_names, columns, filters); ' ||
                   'or pass a list or another variable, such as column_values := $my_values')
-        ELSE coalesce(column_values, getvariable('pivot_table_column_values'))::VARCHAR[][]
+        ELSE coalesce(column_values::VARCHAR[][], getvariable('pivot_table_column_values')::VARCHAR[][])
         END
     )"},
     {DUCKDB_V2_MACRO_FUNCTION_TYPE_SCALAR, "pivot_table_sql",
