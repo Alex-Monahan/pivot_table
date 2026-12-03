@@ -112,13 +112,12 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
         -- The SELECT expressions for the row labels at a level from total_levels, named __pivot_row_1, __pivot_row_2, ...
         -- Labels are computed next to the data rather than by overwriting the row fields, so that values that use
         -- the row fields (Ex: count(DISTINCT product)) still see the raw data at the subtotal and grand total levels.
-        -- When totals are in use, all labels are VARCHAR, and the zzz's force the subtotals and grand totals to be
-        -- sorted after the other values (they are removed by row_labels_select).
+        -- When totals are in use, all labels are VARCHAR (to hold the Subtotal and Grand Total labels).
         -- Returns NULL if there are no rows.
         nq_concat(list_transform(rows, lambda r, i:
             CASE WHEN i <= level THEN dq(r) || CASE WHEN row_totals THEN '::VARCHAR' ELSE '' END
-                WHEN level = 0 THEN '''zzzGrand Total'''
-                ELSE '''zzzSubtotal'''
+                WHEN level = 0 THEN '''Grand Total'''
+                ELSE '''Subtotal'''
             END || ' AS __pivot_row_' || i
         ), ', ')
     )"},
@@ -129,17 +128,12 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
         list_transform(rows, lambda r, i: '__pivot_row_' || i)
     )"},
     {DUCKDB_V2_MACRO_FUNCTION_TYPE_SCALAR, "row_labels_select",
-     {{"rows", NO_DEFAULT, nullptr}, {"row_totals", FALSE_DEFAULT, nullptr}},
+     {{"rows", NO_DEFAULT, nullptr}},
      R"(
         -- The SELECT clause that renames the row label columns back to the names of the row fields
-        -- (after sorting, so that the zzz's that sorted subtotals and grand totals last can be removed).
         'SELECT ' || coalesce(
-            nq_concat(list_transform(rows, lambda r, i:
-                CASE WHEN row_totals
-                    THEN 'replace(replace(__pivot_row_' || i || ', ''zzzSubtotal'', ''Subtotal''), ''zzzGrand Total'', ''Grand Total'')'
-                    ELSE '__pivot_row_' || i
-                END || ' AS ' || dq(r)
-            ), ', ') || ', * EXCLUDE (' || nq_concat(row_label_columns(rows), ', ') || ')',
+            nq_concat(list_transform(rows, lambda r, i: '__pivot_row_' || i || ' AS ' || dq(r)), ', ') ||
+                ', * EXCLUDE (' || nq_concat(row_label_columns(rows), ', ') || ')',
             '*'
         )
     )"},
@@ -209,21 +203,8 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
                             rows,
                             lambda i: 'GROUPING('||dq(i)||')'),
                             ', ') ||'],
-                        ''sum'') != '||length(rows) ELSE '' END|| '
-        
-        -- If using subtotals or grand_totals, ensure the subtotal/grand_total rows are sorted below non-total values.
-        -- If not, just ORDER BY ALL NULLS FIRST
-        ORDER BY ' || 
-            CASE WHEN (subtotals OR grand_totals) AND length(rows) > 0 THEN 
-                nq_concat(
-                    list_transform(
-                        rows,
-                        lambda i: 'GROUPING('||dq(i)||'), '||dq(i)),
-                    ', ') || '
-                -- If we have values_axis of rows, we need to include the value_names column to maintain deterministic ordering
-                ' ||CASE WHEN values_axis = 'rows' AND length(values) > 0 THEN ', value_names ' ELSE ' ' END
-            ELSE 'ALL NULLS FIRST ' 
-            END 
+                        ''sum'') != '||length(rows) ELSE '' END
+        -- (The rows are ordered by sort_pivot_sql)
     )"},
     {DUCKDB_V2_MACRO_FUNCTION_TYPE_SCALAR, "pivot_column_value_sql",
      {{"columns", NO_DEFAULT, nullptr}, {"level", NO_DEFAULT, nullptr}},
@@ -306,8 +287,7 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
      {{"table_names", NO_DEFAULT, nullptr}, {"values", NO_DEFAULT, nullptr}, {"rows", NO_DEFAULT, nullptr}, {"columns", NO_DEFAULT, nullptr}, {"filters", NO_DEFAULT, nullptr}, {"values_axis", VARCHAR_DEFAULT, "columns"}, {"subtotals", FALSE_DEFAULT, nullptr}, {"grand_totals", FALSE_DEFAULT, nullptr}, {"column_values", NULL_DEFAULT, nullptr}, {"column_subtotals", FALSE_DEFAULT, nullptr}, {"column_grand_totals", FALSE_DEFAULT, nullptr}},
      R"(
         -- If columns are being pivoted outward (the columns parameter is in use), and the values_axis is columns, use a PIVOT statement.
-        -- The PIVOT is wrapped in a CTE so that subtotal/grand_total indicators can be renamed to friendly names (without zzz)
-        -- after having been sorted correctly.
+        -- The PIVOT is wrapped in a CTE so that the row label columns can be renamed to the names of the row fields.
         'WITH raw_pivot AS (
             PIVOT (
                 ' || pivot_source_sql(table_names, rows, columns, filters, '',
@@ -325,9 +305,8 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
 
             -- ROWS
             GROUP BY dummy_column' || coalesce(', ' || nq_concat(row_label_columns(rows), ', '), '') || ', __pivot_row_level
-            ORDER BY ALL NULLS FIRST LIMIT 10000000000
         )
-        ' || row_labels_select(rows, row_totals := (subtotals OR grand_totals) AND length(rows) > 0) || '
+        ' || row_labels_select(rows) || '
         FROM raw_pivot'
     )"},
     {DUCKDB_V2_MACRO_FUNCTION_TYPE_SCALAR, "columns_values_axis_rows",
@@ -335,8 +314,7 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
      R"(
         -- If columns are being pivoted outward (the columns parameter is in use), and the values_axis is rows,
         -- use one PIVOT statement per value and stack them using UNION ALL BY NAME.
-        -- The stack of PIVOTs is wrapped in a CTE so that subtotal/grand_total indicators can be renamed to friendly names
-        -- (without zzz) after having been sorted correctly.
+        -- The stack of PIVOTs is wrapped in a CTE so that the row label columns can be renamed to the names of the row fields.
         'WITH raw_pivot AS ( '||
             nq_concat(
                 -- For each value, use a PIVOT statement, then stack each value together with UNION ALL BY NAME
@@ -364,35 +342,36 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
                 ),
                 ' UNION ALL BY NAME '
             ) || '
-        ), ordered_pivot AS (FROM raw_pivot ORDER BY ALL NULLS FIRST LIMIT 10000000000)
-        ' || row_labels_select(rows, row_totals := (subtotals OR grand_totals) AND length(rows) > 0) || '
-        FROM ordered_pivot'
+        )
+        ' || row_labels_select(rows) || '
+        FROM raw_pivot'
     )"},
     {DUCKDB_V2_MACRO_FUNCTION_TYPE_SCALAR, "sort_pivot_sql",
      {{"pivot_sql", NO_DEFAULT, nullptr}, {"rows", NO_DEFAULT, nullptr}, {"sort", NO_DEFAULT, nullptr}, {"value_names", FALSE_DEFAULT, nullptr}},
      R"(
-        -- Sort the output of a pivot (pivot_sql) by the sort parameter: a list of ORDER BY expressions, such as
+        -- Order the output of a pivot (pivot_sql), optionally by the sort parameter: a list of ORDER BY expressions, such as
         -- 'product_line desc' or '"2022_Q1" + "2022_Q2" desc nulls first'. The expressions are evaluated against the
         -- output columns of the pivot (the row fields, value_names, and the value or pivoted-out columns by their output names).
-        -- If the sort parameter is empty, pivot_sql is returned unchanged.
+        -- Without sort expressions, this is the default order: by the row fields, then value_names (ascending, NULLs first).
+        -- pivot_sql is returned unchanged if there is no sort and it has a single row (no row fields and no value_names).
         --
-        -- Like Excel, sorting respects the row subtotals and grand totals:
+        -- Like Excel, the order respects the row subtotals and grand totals:
         --   * every row is ranked against the other rows at its level (see total_levels) by the sort expressions,
         --     then by the row fields and value_names, which keeps ties in their default order (__pivot_rank)
         --   * groups of the rows parameter are ordered by the rank of their subtotal row (__pivot_sort_<level>;
         --     with values_axis := 'rows', the first of their subtotal rows), so groups stay together,
         --     subtotal rows stay below their group, and grand total rows stay last
         --   * without subtotals there are no groups, so the detail rows are simply sorted (above any grand total rows)
-        CASE WHEN coalesce(length(sort), 0) = 0 THEN pivot_sql
+        CASE WHEN coalesce(length(sort), 0) = 0 AND length(rows) = 0 AND NOT value_names THEN pivot_sql
         ELSE
             'WITH __pivot_output AS (
                 ' || pivot_sql || '
             ), __pivot_ranked AS (
                 SELECT *, row_number() OVER (
                     PARTITION BY __pivot_row_level
-                    ORDER BY ' || nq_concat(sort, ', ') ||
-                        coalesce(', ' || nq_concat(list_transform(rows, lambda r: dq(r) || ' ASC NULLS FIRST'), ', '), '') ||
-                        CASE WHEN value_names THEN ', value_names ASC NULLS FIRST' ELSE '' END || '
+                    ORDER BY ' || nq_concat(coalesce(sort, [])
+                        || list_transform(rows, lambda r: dq(r) || ' ASC NULLS FIRST')
+                        || CASE WHEN value_names THEN ['value_names ASC NULLS FIRST'] ELSE [] END, ', ') || '
                 ) AS __pivot_rank
                 FROM __pivot_output
             )' ||
@@ -460,7 +439,7 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
         -- The values_axis describes which axis to put multiple values parameters onto.
         --    Ex: If values:=['sum(col1)', 'max(col2)'], should we have a separate column for each value or a separate row?
         -- If columns are passed in, the values axis should be handled differently, so there are 2 cases for the different values_axis parameters
-        -- The result is then sorted by the sort parameter, if any (see sort_pivot_sql).
+        -- The result is then ordered, by the sort parameter if any (see sort_pivot_sql).
         sort_pivot_sql(
         CASE WHEN length(columns) = 0 THEN
             no_columns(table_names, values, rows, filters, values_axis := values_axis, subtotals := subtotals, grand_totals := grand_totals)

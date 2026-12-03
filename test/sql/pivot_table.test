@@ -264,19 +264,19 @@ US	Seattle	2020	738.0	738.0
 query I
 FROM pivot_table(['my_table_with_nulls'], [], ['col3'], [], [], values_axis:='columns', subtotals:=0, grand_totals:=1)
 ----
+NULL
 0
 1
-NULL
 Grand Total
 
 query II
 FROM pivot_table(['my_table_with_nulls'], [], ['col3', 'col4'], [], [], values_axis:='columns', subtotals:=0, grand_totals:=1)
 ----
+NULL	0
+0	NULL
 0	0
 0	1
-0	NULL
 1	1
-NULL	0
 Grand Total	Grand Total
 
 query I
@@ -292,35 +292,35 @@ FROM pivot_table(['my_table_with_nulls'], ['sum(col1)', 'sum(col2)'], [], [], []
 query IIII
 FROM pivot_table(['my_table_with_nulls'], ['sum(col1)', 'sum(col2)'], ['col3', 'col4'], [], [], values_axis:='columns', subtotals:=0, grand_totals:=1)
 ----
+NULL	0	0.0	0.0
+0	NULL	0.0	0.0
 0	0	0.0	0.0
 0	1	251.0	100.0
-0	NULL	0.0	0.0
 1	1	245.0	100.0
-NULL	0	0.0	0.0
 Grand Total	Grand Total	496.0	200.0
 
 query II
 FROM pivot_table(['my_table_with_nulls'], [], ['col3', 'col4'], [], ['col3 = 0', 'col3 = 0+0'], values_axis:='columns', subtotals:=0, grand_totals:=1)
 ----
+0	NULL
 0	0
 0	1
-0	NULL
 Grand Total	Grand Total
 
 query IIII
 FROM pivot_table(['my_table_with_nulls'], ['sum(col1)', 'sum(col2)'], ['col3', 'col4'], [], ['col3 = 0', 'col3 = 0+0'], values_axis:='columns', subtotals:=0, grand_totals:=1)
 ----
+0	NULL	0.0	0.0
 0	0	0.0	0.0
 0	1	251.0	100.0
-0	NULL	0.0	0.0
 Grand Total	Grand Total	251.0	100.0
 
 query IIII
 FROM pivot_table(['my_table', 'my_table_with_nulls'], ['sum(col1)', 'sum(col2)'], ['col3', 'col4'], [], ['col3 = 0', 'col3 = 0+0'], values_axis:='columns', subtotals:=0, grand_totals:=1)
 ----
+0	NULL	0.0	0.0
 0	0	0.0	0.0
 0	1	502.0	200.0
-0	NULL	0.0	0.0
 Grand Total	Grand Total	502.0	200.0
 
 query I
@@ -438,21 +438,21 @@ Grand Total	Grand Total	Grand Total	20513.0	8772.0
 query I
 FROM pivot_table(['my_table_with_nulls'], [], ['col3'], [], [], values_axis:='columns', subtotals:=1, grand_totals:=0)
 ----
+NULL
 0
 1
-NULL
 
 query II
 FROM pivot_table(['my_table_with_nulls'], [], ['col3', 'col4'], [], [], values_axis:='columns', subtotals:=1, grand_totals:=0)
 ----
+NULL	0
+NULL	Subtotal
+0	NULL
 0	0
 0	1
-0	NULL
 0	Subtotal
 1	1
 1	Subtotal
-NULL	0
-NULL	Subtotal
 
 query I
 FROM pivot_table(['my_table_with_nulls'], ['sum(col1)'], [], [], [], values_axis:='columns', subtotals:=1, grand_totals:=0)
@@ -467,37 +467,37 @@ FROM pivot_table(['my_table_with_nulls'], ['sum(col1)', 'sum(col2)'], [], [], []
 query IIII
 FROM pivot_table(['my_table_with_nulls'], ['sum(col1)', 'sum(col2)'], ['col3', 'col4'], [], [], values_axis:='columns', subtotals:=1, grand_totals:=0)
 ----
+NULL	0	0.0	0.0
+NULL	Subtotal	0.0	0.0
+0	NULL	0.0	0.0
 0	0	0.0	0.0
 0	1	251.0	100.0
-0	NULL	0.0	0.0
 0	Subtotal	251.0	100.0
 1	1	245.0	100.0
 1	Subtotal	245.0	100.0
-NULL	0	0.0	0.0
-NULL	Subtotal	0.0	0.0
 
 query II
 FROM pivot_table(['my_table_with_nulls'], [], ['col3', 'col4'], [], ['col3 = 0', 'col3 = 0+0'], values_axis:='columns', subtotals:=1, grand_totals:=0)
 ----
+0	NULL
 0	0
 0	1
-0	NULL
 0	Subtotal
 
 query IIII
 FROM pivot_table(['my_table_with_nulls'], ['sum(col1)', 'sum(col2)'], ['col3', 'col4'], [], ['col3 = 0', 'col3 = 0+0'], values_axis:='columns', subtotals:=1, grand_totals:=0)
 ----
+0	NULL	0.0	0.0
 0	0	0.0	0.0
 0	1	251.0	100.0
-0	NULL	0.0	0.0
 0	Subtotal	251.0	100.0
 
 query IIII
 FROM pivot_table(['my_table', 'my_table_with_nulls'], ['sum(col1)', 'sum(col2)'], ['col3', 'col4'], [], ['col3 = 0', 'col3 = 0+0'], values_axis:='columns', subtotals:=1, grand_totals:=0)
 ----
+0	NULL	0.0	0.0
 0	0	0.0	0.0
 0	1	502.0	200.0
-0	NULL	0.0	0.0
 0	Subtotal	502.0	200.0
 
 query I
@@ -647,22 +647,22 @@ US	Subtotal	Subtotal	18293.0	8772.0
 query I
 FROM pivot_table(['my_table_with_nulls'], [], ['col3'], [], [], values_axis:='columns', subtotals:=1, grand_totals:=1)
 ----
+NULL
 0
 1
-NULL
 Grand Total
 
 query II
 FROM pivot_table(['my_table_with_nulls'], [], ['col3', 'col4'], [], [], values_axis:='columns', subtotals:=1, grand_totals:=1)
 ----
+NULL	0
+NULL	Subtotal
+0	NULL
 0	0
 0	1
-0	NULL
 0	Subtotal
 1	1
 1	Subtotal
-NULL	0
-NULL	Subtotal
 Grand Total	Grand Total
 
 query I
@@ -678,40 +678,40 @@ FROM pivot_table(['my_table_with_nulls'], ['sum(col1)', 'sum(col2)'], [], [], []
 query IIII
 FROM pivot_table(['my_table_with_nulls'], ['sum(col1)', 'sum(col2)'], ['col3', 'col4'], [], [], values_axis:='columns', subtotals:=1, grand_totals:=1)
 ----
+NULL	0	0.0	0.0
+NULL	Subtotal	0.0	0.0
+0	NULL	0.0	0.0
 0	0	0.0	0.0
 0	1	251.0	100.0
-0	NULL	0.0	0.0
 0	Subtotal	251.0	100.0
 1	1	245.0	100.0
 1	Subtotal	245.0	100.0
-NULL	0	0.0	0.0
-NULL	Subtotal	0.0	0.0
 Grand Total	Grand Total	496.0	200.0
 
 query II
 FROM pivot_table(['my_table_with_nulls'], [], ['col3', 'col4'], [], ['col3 = 0', 'col3 = 0+0'], values_axis:='columns', subtotals:=1, grand_totals:=1)
 ----
+0	NULL
 0	0
 0	1
-0	NULL
 0	Subtotal
 Grand Total	Grand Total
 
 query IIII
 FROM pivot_table(['my_table_with_nulls'], ['sum(col1)', 'sum(col2)'], ['col3', 'col4'], [], ['col3 = 0', 'col3 = 0+0'], values_axis:='columns', subtotals:=1, grand_totals:=1)
 ----
+0	NULL	0.0	0.0
 0	0	0.0	0.0
 0	1	251.0	100.0
-0	NULL	0.0	0.0
 0	Subtotal	251.0	100.0
 Grand Total	Grand Total	251.0	100.0
 
 query IIII
 FROM pivot_table(['my_table', 'my_table_with_nulls'], ['sum(col1)', 'sum(col2)'], ['col3', 'col4'], [], ['col3 = 0', 'col3 = 0+0'], values_axis:='columns', subtotals:=1, grand_totals:=1)
 ----
+0	NULL	0.0	0.0
 0	0	0.0	0.0
 0	1	502.0	200.0
-0	NULL	0.0	0.0
 0	Subtotal	502.0	200.0
 Grand Total	Grand Total	502.0	200.0
 
@@ -1063,19 +1063,19 @@ US	Seattle	2020	sum("Approx. ""Population""")	738.0
 query I
 FROM pivot_table(['my_table_with_nulls'], [], ['col3'], [], [], values_axis:='rows', subtotals:=0, grand_totals:=1)
 ----
+NULL
 0
 1
-NULL
 Grand Total
 
 query II
 FROM pivot_table(['my_table_with_nulls'], [], ['col3', 'col4'], [], [], values_axis:='rows', subtotals:=0, grand_totals:=1)
 ----
+NULL	0
+0	NULL
 0	0
 0	1
-0	NULL
 1	1
-NULL	0
 Grand Total	Grand Total
 
 query II
@@ -1092,48 +1092,48 @@ sum(col2)	200.0
 query IIII
 FROM pivot_table(['my_table_with_nulls'], ['sum(col1)', 'sum(col2)'], ['col3', 'col4'], [], [], values_axis:='rows', subtotals:=0, grand_totals:=1)
 ----
+NULL	0	sum(col1)	0.0
+NULL	0	sum(col2)	0.0
+0	NULL	sum(col1)	0.0
+0	NULL	sum(col2)	0.0
 0	0	sum(col1)	0.0
 0	0	sum(col2)	0.0
 0	1	sum(col1)	251.0
 0	1	sum(col2)	100.0
-0	NULL	sum(col1)	0.0
-0	NULL	sum(col2)	0.0
 1	1	sum(col1)	245.0
 1	1	sum(col2)	100.0
-NULL	0	sum(col1)	0.0
-NULL	0	sum(col2)	0.0
 Grand Total	Grand Total	sum(col1)	496.0
 Grand Total	Grand Total	sum(col2)	200.0
 
 query II
 FROM pivot_table(['my_table_with_nulls'], [], ['col3', 'col4'], [], ['col3 = 0', 'col3 = 0+0'], values_axis:='rows', subtotals:=0, grand_totals:=1)
 ----
+0	NULL
 0	0
 0	1
-0	NULL
 Grand Total	Grand Total
 
 query IIII
 FROM pivot_table(['my_table_with_nulls'], ['sum(col1)', 'sum(col2)'], ['col3', 'col4'], [], ['col3 = 0', 'col3 = 0+0'], values_axis:='rows', subtotals:=0, grand_totals:=1)
 ----
+0	NULL	sum(col1)	0.0
+0	NULL	sum(col2)	0.0
 0	0	sum(col1)	0.0
 0	0	sum(col2)	0.0
 0	1	sum(col1)	251.0
 0	1	sum(col2)	100.0
-0	NULL	sum(col1)	0.0
-0	NULL	sum(col2)	0.0
 Grand Total	Grand Total	sum(col1)	251.0
 Grand Total	Grand Total	sum(col2)	100.0
 
 query IIII
 FROM pivot_table(['my_table', 'my_table_with_nulls'], ['sum(col1)', 'sum(col2)'], ['col3', 'col4'], [], ['col3 = 0', 'col3 = 0+0'], values_axis:='rows', subtotals:=0, grand_totals:=1)
 ----
+0	NULL	sum(col1)	0.0
+0	NULL	sum(col2)	0.0
 0	0	sum(col1)	0.0
 0	0	sum(col2)	0.0
 0	1	sum(col1)	502.0
 0	1	sum(col2)	200.0
-0	NULL	sum(col1)	0.0
-0	NULL	sum(col2)	0.0
 Grand Total	Grand Total	sum(col1)	502.0
 Grand Total	Grand Total	sum(col2)	200.0
 
@@ -1275,21 +1275,21 @@ Grand Total	Grand Total	Grand Total	sum("Approx. ""Population""")	20513.0
 query I
 FROM pivot_table(['my_table_with_nulls'], [], ['col3'], [], [], values_axis:='rows', subtotals:=1, grand_totals:=0)
 ----
+NULL
 0
 1
-NULL
 
 query II
 FROM pivot_table(['my_table_with_nulls'], [], ['col3', 'col4'], [], [], values_axis:='rows', subtotals:=1, grand_totals:=0)
 ----
+NULL	0
+NULL	Subtotal
+0	NULL
 0	0
 0	1
-0	NULL
 0	Subtotal
 1	1
 1	Subtotal
-NULL	0
-NULL	Subtotal
 
 query II
 FROM pivot_table(['my_table_with_nulls'], ['sum(col1)'], [], [], [], values_axis:='rows', subtotals:=1, grand_totals:=0)
@@ -1305,52 +1305,52 @@ sum(col2)	200.0
 query IIII
 FROM pivot_table(['my_table_with_nulls'], ['sum(col1)', 'sum(col2)'], ['col3', 'col4'], [], [], values_axis:='rows', subtotals:=1, grand_totals:=0)
 ----
+NULL	0	sum(col1)	0.0
+NULL	0	sum(col2)	0.0
+NULL	Subtotal	sum(col1)	0.0
+NULL	Subtotal	sum(col2)	0.0
+0	NULL	sum(col1)	0.0
+0	NULL	sum(col2)	0.0
 0	0	sum(col1)	0.0
 0	0	sum(col2)	0.0
 0	1	sum(col1)	251.0
 0	1	sum(col2)	100.0
-0	NULL	sum(col1)	0.0
-0	NULL	sum(col2)	0.0
 0	Subtotal	sum(col1)	251.0
 0	Subtotal	sum(col2)	100.0
 1	1	sum(col1)	245.0
 1	1	sum(col2)	100.0
 1	Subtotal	sum(col1)	245.0
 1	Subtotal	sum(col2)	100.0
-NULL	0	sum(col1)	0.0
-NULL	0	sum(col2)	0.0
-NULL	Subtotal	sum(col1)	0.0
-NULL	Subtotal	sum(col2)	0.0
 
 query II
 FROM pivot_table(['my_table_with_nulls'], [], ['col3', 'col4'], [], ['col3 = 0', 'col3 = 0+0'], values_axis:='rows', subtotals:=1, grand_totals:=0)
 ----
+0	NULL
 0	0
 0	1
-0	NULL
 0	Subtotal
 
 query IIII
 FROM pivot_table(['my_table_with_nulls'], ['sum(col1)', 'sum(col2)'], ['col3', 'col4'], [], ['col3 = 0', 'col3 = 0+0'], values_axis:='rows', subtotals:=1, grand_totals:=0)
 ----
+0	NULL	sum(col1)	0.0
+0	NULL	sum(col2)	0.0
 0	0	sum(col1)	0.0
 0	0	sum(col2)	0.0
 0	1	sum(col1)	251.0
 0	1	sum(col2)	100.0
-0	NULL	sum(col1)	0.0
-0	NULL	sum(col2)	0.0
 0	Subtotal	sum(col1)	251.0
 0	Subtotal	sum(col2)	100.0
 
 query IIII
 FROM pivot_table(['my_table', 'my_table_with_nulls'], ['sum(col1)', 'sum(col2)'], ['col3', 'col4'], [], ['col3 = 0', 'col3 = 0+0'], values_axis:='rows', subtotals:=1, grand_totals:=0)
 ----
+0	NULL	sum(col1)	0.0
+0	NULL	sum(col2)	0.0
 0	0	sum(col1)	0.0
 0	0	sum(col2)	0.0
 0	1	sum(col1)	502.0
 0	1	sum(col2)	200.0
-0	NULL	sum(col1)	0.0
-0	NULL	sum(col2)	0.0
 0	Subtotal	sum(col1)	502.0
 0	Subtotal	sum(col2)	200.0
 
@@ -1536,22 +1536,22 @@ US	Subtotal	Subtotal	sum("Approx. ""Population""")	18293.0
 query I
 FROM pivot_table(['my_table_with_nulls'], [], ['col3'], [], [], values_axis:='rows', subtotals:=1, grand_totals:=1)
 ----
+NULL
 0
 1
-NULL
 Grand Total
 
 query II
 FROM pivot_table(['my_table_with_nulls'], [], ['col3', 'col4'], [], [], values_axis:='rows', subtotals:=1, grand_totals:=1)
 ----
+NULL	0
+NULL	Subtotal
+0	NULL
 0	0
 0	1
-0	NULL
 0	Subtotal
 1	1
 1	Subtotal
-NULL	0
-NULL	Subtotal
 Grand Total	Grand Total
 
 query II
@@ -1568,43 +1568,43 @@ sum(col2)	200.0
 query IIII
 FROM pivot_table(['my_table_with_nulls'], ['sum(col1)', 'sum(col2)'], ['col3', 'col4'], [], [], values_axis:='rows', subtotals:=1, grand_totals:=1)
 ----
+NULL	0	sum(col1)	0.0
+NULL	0	sum(col2)	0.0
+NULL	Subtotal	sum(col1)	0.0
+NULL	Subtotal	sum(col2)	0.0
+0	NULL	sum(col1)	0.0
+0	NULL	sum(col2)	0.0
 0	0	sum(col1)	0.0
 0	0	sum(col2)	0.0
 0	1	sum(col1)	251.0
 0	1	sum(col2)	100.0
-0	NULL	sum(col1)	0.0
-0	NULL	sum(col2)	0.0
 0	Subtotal	sum(col1)	251.0
 0	Subtotal	sum(col2)	100.0
 1	1	sum(col1)	245.0
 1	1	sum(col2)	100.0
 1	Subtotal	sum(col1)	245.0
 1	Subtotal	sum(col2)	100.0
-NULL	0	sum(col1)	0.0
-NULL	0	sum(col2)	0.0
-NULL	Subtotal	sum(col1)	0.0
-NULL	Subtotal	sum(col2)	0.0
 Grand Total	Grand Total	sum(col1)	496.0
 Grand Total	Grand Total	sum(col2)	200.0
 
 query II
 FROM pivot_table(['my_table_with_nulls'], [], ['col3', 'col4'], [], ['col3 = 0', 'col3 = 0+0'], values_axis:='rows', subtotals:=1, grand_totals:=1)
 ----
+0	NULL
 0	0
 0	1
-0	NULL
 0	Subtotal
 Grand Total	Grand Total
 
 query IIII
 FROM pivot_table(['my_table_with_nulls'], ['sum(col1)', 'sum(col2)'], ['col3', 'col4'], [], ['col3 = 0', 'col3 = 0+0'], values_axis:='rows', subtotals:=1, grand_totals:=1)
 ----
+0	NULL	sum(col1)	0.0
+0	NULL	sum(col2)	0.0
 0	0	sum(col1)	0.0
 0	0	sum(col2)	0.0
 0	1	sum(col1)	251.0
 0	1	sum(col2)	100.0
-0	NULL	sum(col1)	0.0
-0	NULL	sum(col2)	0.0
 0	Subtotal	sum(col1)	251.0
 0	Subtotal	sum(col2)	100.0
 Grand Total	Grand Total	sum(col1)	251.0
@@ -1613,12 +1613,12 @@ Grand Total	Grand Total	sum(col2)	100.0
 query IIII
 FROM pivot_table(['my_table', 'my_table_with_nulls'], ['sum(col1)', 'sum(col2)'], ['col3', 'col4'], [], ['col3 = 0', 'col3 = 0+0'], values_axis:='rows', subtotals:=1, grand_totals:=1)
 ----
+0	NULL	sum(col1)	0.0
+0	NULL	sum(col2)	0.0
 0	0	sum(col1)	0.0
 0	0	sum(col2)	0.0
 0	1	sum(col1)	502.0
 0	1	sum(col2)	200.0
-0	NULL	sum(col1)	0.0
-0	NULL	sum(col2)	0.0
 0	Subtotal	sum(col1)	502.0
 0	Subtotal	sum(col2)	200.0
 Grand Total	Grand Total	sum(col1)	502.0
@@ -6425,9 +6425,15 @@ SELECT sql_string LIKE '%__pivot_rank%' FROM pivot_table_show_sql(['sort_data'],
 ----
 true
 
-# No sorting SQL without the sort parameter
+# The default order (without the sort parameter) is computed the same way, with only the default tie-break
 query I
 SELECT sql_string LIKE '%__pivot_rank%' FROM pivot_table_show_sql(['sort_data'], ['sum(amt)'], ['region'], [], [])
+----
+true
+
+# A single row (no row fields and no value_names) is not ordered
+query I
+SELECT sql_string LIKE '%__pivot_rank%' FROM pivot_table_show_sql(['sort_data'], ['sum(amt)'], [], [], [])
 ----
 false
 
@@ -6596,3 +6602,87 @@ FROM pivot_table(['my_table'], ['count(*)'], ['col1'], ['col3'], ['col1 < 2'], c
 ----
 0	9
 1	10
+
+### The default order
+
+# Rows are ordered by the row fields, then value_names (ascending, NULLs first) in every code path,
+# subtotal rows follow their group and grand total rows come last, whatever the labels are.
+
+# Labels that sort after the words Subtotal and Grand Total, and a NULL label
+
+statement ok
+CREATE OR REPLACE TABLE label_data AS FROM (VALUES ('zzzz', 'x', 1), ('Äpfel', 'x', 2), ('apple', 'y', 4), (NULL, 'y', 8), ('B', 'x', 16), ('B', 'y', 32)) v(r, c, amt)
+
+statement ok
+SET VARIABLE pivot_table_column_values = pivot_table_column_values(['label_data'], ['c'], [])
+
+# With the columns parameter and a grand total
+
+query III
+FROM pivot_table(['label_data'], ['sum(amt)'], ['r'], ['c'], [], grand_totals := true)
+----
+NULL	NULL	8
+B	16	32
+apple	NULL	4
+zzzz	1	NULL
+Äpfel	2	NULL
+Grand Total	19	44
+
+# Without the columns parameter
+
+query II
+FROM pivot_table(['label_data'], ['sum(amt)'], ['r'], [], [], grand_totals := true)
+----
+NULL	8
+B	48
+apple	4
+zzzz	1
+Äpfel	2
+Grand Total	63
+
+# and without totals (the same order, with the label type kept)
+
+query II
+FROM pivot_table(['label_data'], ['sum(amt)'], ['r'], [], [])
+----
+NULL	8
+B	48
+apple	4
+zzzz	1
+Äpfel	2
+
+# With subtotals and values on rows: subtotals follow their group, value_names are ordered within each row
+
+query IIIII
+FROM pivot_table(['label_data'], ['sum(amt)', 'max(amt)'], ['c', 'r'], ['c'], [], values_axis := 'rows', subtotals := true, grand_totals := true)
+----
+x	B	max(amt)	16	NULL
+x	B	sum(amt)	16	NULL
+x	zzzz	max(amt)	1	NULL
+x	zzzz	sum(amt)	1	NULL
+x	Äpfel	max(amt)	2	NULL
+x	Äpfel	sum(amt)	2	NULL
+x	Subtotal	max(amt)	16	NULL
+x	Subtotal	sum(amt)	19	NULL
+y	NULL	max(amt)	NULL	8
+y	NULL	sum(amt)	NULL	8
+y	B	max(amt)	NULL	32
+y	B	sum(amt)	NULL	32
+y	apple	max(amt)	NULL	4
+y	apple	sum(amt)	NULL	4
+y	Subtotal	max(amt)	NULL	32
+y	Subtotal	sum(amt)	NULL	44
+Grand Total	Grand Total	max(amt)	16	32
+Grand Total	Grand Total	sum(amt)	19	44
+
+# Rows that tie on every sort expression keep the default order
+
+query III
+FROM pivot_table(['label_data'], ['sum(amt)'], ['r'], ['c'], [], grand_totals := true, sort := ['1'])
+----
+NULL	NULL	8
+B	16	32
+apple	NULL	4
+zzzz	1	NULL
+Äpfel	2	NULL
+Grand Total	19	44

@@ -180,7 +180,9 @@ The expressions are evaluated against the output of the pivot, so they can refer
 * `value_names`, when `values_axis := 'rows'`
 * any SQL expression over those columns
 
-Rows that tie on every sort expression keep their default order. Like Excel, sorting respects the row totals:
+By default, rows are ordered by the fields of the `rows` parameter, then by `value_names` (ascending, NULLs first),
+with subtotal rows below their group and grand total rows last.
+Rows that tie on every sort expression keep this default order. Like Excel, sorting respects the row totals:
 groups of the `rows` parameter are ordered by their subtotal row and stay together, subtotal rows stay below their group,
 and grand totals stay last. (Without `subtotals`, rows are sorted individually.) With `values_axis := 'rows'`, a group is
 ordered by its first subtotal row in sort order, so lead with `'value_names'` to choose which value orders the groups.
@@ -273,7 +275,8 @@ make verify_totals
 
 `test/python/verify_sort.py` checks the order of the rows for every combination of 0, 1 or 2 fields in the rows, columns and
 values parameters, with 0, 1 and 2 sort expressions (row fields, calculated columns, `value_names` and expressions), both
-values axes and the row and column total flags, against an independent ordering oracle:
+values axes and the row and column total flags, against an independent ordering oracle (as well as the default order
+without sort expressions):
 ```sh
 make verify_sort
 ```

@@ -11,7 +11,8 @@ Python with a recursive tree sort that follows the documented semantics:
   * when row subtotals exist, groups of the rows parameter are ordered by the rank of their (first) subtotal row,
     and subtotal rows follow their group; grand total rows always come last
 The sorted output must match the oracle's order exactly (the default tie-break makes the order unique), and must
-contain exactly the rows of the unsorted output.
+contain exactly the rows of the unsorted output. The output without sort expressions must match the oracle's order with
+only the default tie-break.
 
 Usage (from the repository root, after `make configure debug`):
     configure/venv/bin/python test/python/verify_sort.py [path/to/pivot_table.duckdb_extension]
@@ -27,7 +28,8 @@ EXTENSION = sys.argv[1] if len(sys.argv) > 1 else 'build/debug/pivot_table.duckd
 
 TOTAL_LABELS = ('Subtotal', 'Grand Total')
 
-# Ties, NULLs in every field, and uneven groups, so that sort keys tie and the default tie-break is exercised
+# Ties, NULLs in every field, uneven groups (so that sort keys tie and the default tie-break is exercised), and a label
+# that sorts after the words Subtotal and Grand Total
 SORT_DATA_SQL = '''CREATE TABLE sort_data AS FROM (VALUES
     ('East', 'Anvil',  2022, 'Web',   10),
     ('East', 'Bolt',   2022, 'Store', 50),
@@ -41,7 +43,8 @@ SORT_DATA_SQL = '''CREATE TABLE sort_data AS FROM (VALUES
     ('North', 'Bolt',  2022, NULL,    40),
     ('North', 'Cog',   2023, 'Store', 40),
     (NULL,   'Anvil',  2023, 'Web',   12),
-    (NULL,   'Cog',    2022, 'Store', 10)
+    (NULL,   'Cog',    2022, 'Store', 10),
+    ('Zürich', 'Bolt', 2022, 'Web',    3)
 ) v(region, product, yr, channel, amt)'''
 
 
@@ -108,7 +111,7 @@ def call_sql(values, rows, columns, values_axis, subtotals, grand_totals, column
     sql = "FROM pivot_table(['sort_data'], %s, %s, %s, [], values_axis := '%s'" % (
         sql_list(values), sql_list(rows), sql_list(columns), values_axis)
     if sort is not None:
-        sql += ', sort := ' + sql_list(sort)
+        sql += ', sort := ' + (sort if sort == 'NULL' else sql_list(sort))
     sql += ', subtotals := %s, grand_totals := %s, column_subtotals := %s, column_grand_totals := %s)' % (
         tuple(str(flag).lower() for flag in (subtotals, grand_totals, column_totals, column_totals)))
     return sql
@@ -148,21 +151,11 @@ def unsorted_output(con, values, rows, columns, values_axis, subtotals, grand_to
     return unsorted, output_columns
 
 
-def check_sort(con, values, rows, columns, values_axis, subtotals, grand_totals, column_totals, expressions, directions,
-               unsorted=None, output_columns=None):
-    """Checks one sort list (expressions, each with a direction from DIRECTIONS) against the oracle.
-    Returns the sort list as passed to pivot_table."""
-    if unsorted is None:
-        unsorted, output_columns = unsorted_output(con, values, rows, columns, values_axis, subtotals, grand_totals,
-                                                   column_totals)
-    sort = [e + d[2] for e, d in zip(expressions, directions)]
-    specs = [(d[0], d[1]) for d in directions]
+def make_records(unsorted, output_columns, rows, subtotals, grand_totals, key_values):
+    """The oracle's view of each output row: its level, row labels, value name and sort keys."""
     row_totals = (subtotals or grand_totals) and len(rows) > 0
     value_name_index = output_columns.index('value_names') if 'value_names' in output_columns else None
     row_indexes = [output_columns.index(r) for r in rows]
-
-    key_values = con.execute('SELECT %s FROM unsorted_output ORDER BY rowid' %
-                             ', '.join('(%s) AS k%d' % (e, i) for i, e in enumerate(expressions))).fetchall()
     records = []
     for idx, (row, keys) in enumerate(zip(unsorted, key_values)):
         labels = tuple(row[i] for i in row_indexes)
@@ -174,6 +167,21 @@ def check_sort(con, values, rows, columns, values_axis, subtotals, grand_totals,
                     break
         records.append({'idx': idx, 'level': level, 'labels': labels, 'keys': keys,
                         'value_name': row[value_name_index] if value_name_index is not None else None})
+    return records
+
+
+def check_sort(con, values, rows, columns, values_axis, subtotals, grand_totals, column_totals, expressions, directions,
+               unsorted=None, output_columns=None):
+    """Checks one sort list (expressions, each with a direction from DIRECTIONS) against the oracle.
+    Returns the sort list as passed to pivot_table."""
+    if unsorted is None:
+        unsorted, output_columns = unsorted_output(con, values, rows, columns, values_axis, subtotals, grand_totals,
+                                                   column_totals)
+    sort = [e + d[2] for e, d in zip(expressions, directions)]
+    specs = [(d[0], d[1]) for d in directions]
+    key_values = con.execute('SELECT %s FROM unsorted_output ORDER BY rowid' %
+                             ', '.join('(%s) AS k%d' % (e, i) for i, e in enumerate(expressions))).fetchall()
+    records = make_records(unsorted, output_columns, rows, subtotals, grand_totals, key_values)
     expected = [unsorted[i] for i in expected_order(records, len(rows), specs)]
 
     sorted_sql = call_sql(values, rows, columns, values_axis, subtotals, grand_totals, column_totals, sort)
@@ -190,11 +198,20 @@ def check_sort(con, values, rows, columns, values_axis, subtotals, grand_totals,
 def check(con, values, rows, columns, values_axis, subtotals, grand_totals, column_totals, counter):
     unsorted, output_columns = unsorted_output(con, values, rows, columns, values_axis, subtotals, grand_totals,
                                                column_totals)
-    # Omitting sort and passing an empty list are the same as before the sort parameter existed
-    for empty in [None, []]:
+    # The default order (without sort expressions) is the oracle's order with only the default tie-break
+    records = make_records(unsorted, output_columns, rows, subtotals, grand_totals, [()] * len(unsorted))
+    expected = [unsorted[i] for i in expected_order(records, len(rows), [])]
+    if unsorted != expected:
+        print('DEFAULT ORDER MISMATCH:', call_sql(values, rows, columns, values_axis, subtotals, grand_totals, column_totals))
+        for g, e in zip(unsorted, expected):
+            print('  got', g, ' expected', e, '' if g == e else '  <==')
+        raise SystemExit(1)
+    counter[0] += 1
+    # Omitting sort, NULL and an empty list are all the default order
+    for empty in [None, 'NULL', []]:
         got = con.execute(call_sql(values, rows, columns, values_axis, subtotals, grand_totals, column_totals,
                                    empty)).fetchall()
-        assert got == unsorted, ('empty sort changed the output', values, rows, columns, values_axis)
+        assert got == unsorted, ('an empty sort changed the output', values, rows, columns, values_axis)
         counter[0] += 1
 
     candidates = sort_candidates(rows, output_columns)
