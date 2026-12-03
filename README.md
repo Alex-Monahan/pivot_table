@@ -284,6 +284,7 @@ without sort expressions):
 ```sh
 make verify_sort
 ```
+Both run in CI (`.github/workflows/MainDistributionPipeline.yml`), as does `test/make/test_target_duckdb_version.sh`.
 
 ### Installing the deployed binaries
 To install your extension binaries from S3, you will need to do two things. Firstly, DuckDB should be launched with the

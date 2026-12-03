@@ -20,3 +20,19 @@ jobs:
       ci_tools_version: v2.0-cyanoptera
       extension_name: pivot_table
       extra_toolchains: python3
+
+  verify:
+    name: Cross-check against the oracles
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Check which DuckDB version the build targets
+        run: test/make/test_target_duckdb_version.sh
+      - name: Build
+        run: make configure debug
+      - name: Cross-check all row and column totals against plain GROUP BY queries
+        run: make verify_totals
+      - name: Check the row order (default and sorted) against the ordering oracle
+        run: make verify_sort
