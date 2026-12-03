@@ -1,8 +1,9 @@
+cmake_build
 build
+configure
 .idea
-cmake-build-debug
-duckdb_unittest_tempdir/
-.DS_Store
-testext
-test/python/__pycache__/
-.Rhistory
+duckdb_unittest_tempdir
+/test/bin
+venv
+# Python bytecode from the test scripts
+__pycache__/
