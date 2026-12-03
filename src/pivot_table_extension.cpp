@@ -1,54 +1,94 @@
-#define DUCKDB_EXTENSION_MAIN
+// pivot_table: a spreadsheet-style pivot table API for DuckDB, implemented entirely as SQL macros.
+//
+// This file contains no pivot logic. It only registers the SQL macros below through the DuckDB V2 C API
+// (duckdb_v2_extension_register_macro_function), so the extension does not depend on DuckDB's C++ internals.
+// C++ is used solely for raw string literals, which keep the SQL bodies readable.
+//
+// To add a macro, add an entry to PIVOT_TABLE_MACROS:
+//   {macro type, "name", {parameters...}, R"( SQL body )"}
+// A scalar macro body is a single expression. A table macro body is a single SELECT query.
+// Parameters are untyped. A parameter with a default can be omitted by callers, and must come after the
+// parameters without defaults.
 
-#include "pivot_table_extension.hpp"
-#include "duckdb.hpp"
-#include "duckdb/common/exception.hpp"
-#include "duckdb/common/string_util.hpp"
-#include "duckdb/function/scalar_function.hpp"
-#include <duckdb/parser/parsed_data/create_scalar_function_info.hpp>
+#include "duckdb_extension_v2.h"
 
-#include "duckdb/catalog/default/default_functions.hpp"
-#include "duckdb/catalog/default/default_table_functions.hpp"
+#include <cstring>
+#include <vector>
 
-namespace duckdb {
+// The API function table is defined by DUCKDB_EXTENSION_ENTRYPOINT at the bottom of this file
+DUCKDB_EXTENSION_EXTERN
 
+namespace {
 
-// To add a new scalar SQL macro, add a new macro to this array!
-// Copy and paste the top item in the array into the 
-// second-to-last position and make some modifications. 
-// (essentially, leave the last entry in the array as {nullptr, nullptr, {nullptr}, {{nullptr, nullptr}}, nullptr} )
+enum DefaultKind { NO_DEFAULT, FALSE_DEFAULT, TRUE_DEFAULT, VARCHAR_DEFAULT };
 
-// Keep the DEFAULT_SCHEMA (no change needed)
-// Replace "times_two" with a name for your macro
-// If your function has parameters, add their names in quotes inside of the {}, with a nullptr at the end
-//      If you do not have parameters, simplify to {nullptr}
-// Add the text of your SQL macro as a raw string with the format R"( select 42 )"
-static DefaultMacro dynamic_sql_examples_macros[] = {
-    // nq = no quotes
-    // sq = single quotes
-    // dq = double quotes
-    {DEFAULT_SCHEMA, "nq", {"my_varchar", nullptr}, {{nullptr, nullptr}}, R"( 
+struct MacroParameter {
+	const char *name;
+	DefaultKind default_kind;
+	const char *varchar_default;
+};
+
+struct PivotTableMacro {
+	DUCKDB_V2_MACRO_FUNCTION_TYPE type;
+	const char *name;
+	std::vector<MacroParameter> parameters;
+	const char *body;
+};
+
+// clang-format off
+const PivotTableMacro PIVOT_TABLE_MACROS[] = {
+    {DUCKDB_V2_MACRO_FUNCTION_TYPE_SCALAR, "nq",
+     {{"my_varchar", NO_DEFAULT, nullptr}},
+     R"( 
         -- We do not want to allow semicolons because we do not want to allow multiple statements to be run.
         -- This combines with the query function's boundaries of 
         -- only running a single statement and only running read queries only
         -- to protect against unwanted execution
         replace(my_varchar, ';', 'No semicolons are permitted here')
     )"},
-    {DEFAULT_SCHEMA, "sq", {"my_varchar", nullptr}, {{nullptr, nullptr}}, R"( ''''||replace(my_varchar,'''', '''''')||'''' )"},
-    {DEFAULT_SCHEMA, "dq", {"my_varchar", nullptr}, {{nullptr, nullptr}}, R"( '"'||replace(my_varchar,'"', '""')||'"' )"},
-    {DEFAULT_SCHEMA, "nq_list", {"my_list", nullptr}, {{nullptr, nullptr}}, R"( list_transform(my_list, (i) -> nq(i)) )"},
-    {DEFAULT_SCHEMA, "sq_list", {"my_list", nullptr}, {{nullptr, nullptr}}, R"( list_transform(my_list, (i) -> sq(i)) )"},
-    {DEFAULT_SCHEMA, "dq_list", {"my_list", nullptr}, {{nullptr, nullptr}}, R"( list_transform(my_list, (i) -> dq(i)) )"},
-    {DEFAULT_SCHEMA, "nq_concat", {"my_list", "separator", nullptr}, {{nullptr, nullptr}}, R"( 
+    {DUCKDB_V2_MACRO_FUNCTION_TYPE_SCALAR, "sq",
+     {{"my_varchar", NO_DEFAULT, nullptr}},
+     R"( ''''||replace(my_varchar,'''', '''''')||'''' )"},
+    {DUCKDB_V2_MACRO_FUNCTION_TYPE_SCALAR, "dq",
+     {{"my_varchar", NO_DEFAULT, nullptr}},
+     R"( '"'||replace(my_varchar,'"', '""')||'"' )"},
+    {DUCKDB_V2_MACRO_FUNCTION_TYPE_SCALAR, "nq_list",
+     {{"my_list", NO_DEFAULT, nullptr}},
+     R"( list_transform(my_list, lambda i: nq(i)) )"},
+    {DUCKDB_V2_MACRO_FUNCTION_TYPE_SCALAR, "sq_list",
+     {{"my_list", NO_DEFAULT, nullptr}},
+     R"( list_transform(my_list, lambda i: sq(i)) )"},
+    {DUCKDB_V2_MACRO_FUNCTION_TYPE_SCALAR, "dq_list",
+     {{"my_list", NO_DEFAULT, nullptr}},
+     R"( list_transform(my_list, lambda i: dq(i)) )"},
+    {DUCKDB_V2_MACRO_FUNCTION_TYPE_SCALAR, "nq_concat",
+     {{"my_list", NO_DEFAULT, nullptr}, {"separator", NO_DEFAULT, nullptr}},
+     R"( 
         -- We want to tolerate cases where a list is blank and use it to remove entire clauses
         -- (Ex: if there are no filters, there should be no where clause at all)
         CASE WHEN length(my_list) = 0 THEN NULL
-        ELSE list_reduce(nq_list(my_list), (x, y) -> x || separator || y)
+        ELSE list_reduce(nq_list(my_list), lambda x, y: x || separator || y)
         END
     )"},
-    {DEFAULT_SCHEMA, "sq_concat", {"my_list", "separator", nullptr}, {{nullptr, nullptr}}, R"( list_reduce(sq_list(my_list), (x, y) -> x || separator || y) )"},
-    {DEFAULT_SCHEMA, "dq_concat", {"my_list", "separator", nullptr}, {{nullptr, nullptr}}, R"( list_reduce(dq_list(my_list), (x, y) -> x || separator || y) )"},
-    {DEFAULT_SCHEMA, "totals_list", {"rows", nullptr}, {{"subtotals", "1"}, {"grand_totals", "1"}, {nullptr, nullptr}}, R"( 
+    {DUCKDB_V2_MACRO_FUNCTION_TYPE_SCALAR, "sq_concat",
+     {{"my_list", NO_DEFAULT, nullptr}, {"separator", NO_DEFAULT, nullptr}},
+     R"(
+        -- An empty list returns NULL, so callers can coalesce away entire clauses
+        CASE WHEN length(my_list) = 0 THEN NULL
+        ELSE list_reduce(sq_list(my_list), lambda x, y: x || separator || y)
+        END
+    )"},
+    {DUCKDB_V2_MACRO_FUNCTION_TYPE_SCALAR, "dq_concat",
+     {{"my_list", NO_DEFAULT, nullptr}, {"separator", NO_DEFAULT, nullptr}},
+     R"(
+        -- An empty list returns NULL, so callers can coalesce away entire clauses
+        CASE WHEN length(my_list) = 0 THEN NULL
+        ELSE list_reduce(dq_list(my_list), lambda x, y: x || separator || y)
+        END
+    )"},
+    {DUCKDB_V2_MACRO_FUNCTION_TYPE_SCALAR, "totals_list",
+     {{"rows", NO_DEFAULT, nullptr}, {"subtotals", TRUE_DEFAULT, nullptr}, {"grand_totals", TRUE_DEFAULT, nullptr}},
+     R"( 
     -- Return a list of expressions that will be used in a "SELECT * REPLACE(" clause
     -- in order to enable subtotals and/or grand totals.
     -- This will be used to hardcode all values within specific columns into a single string
@@ -60,7 +100,7 @@ static DefaultMacro dynamic_sql_examples_macros[] = {
             nq_concat(
                 list_transform(
                     rows[:-(i+1):-1],
-                    (j) -> '''zzzGrand Total'' as ' || dq(j)
+                    lambda j: '''zzzGrand Total'' as ' || dq(j)
                 ),
                 ', '
             )
@@ -68,7 +108,7 @@ static DefaultMacro dynamic_sql_examples_macros[] = {
             nq_concat(
                 list_transform(
                     rows[:-(i+1):-1],
-                    (j) -> '''zzzSubtotal'' as ' || dq(j)
+                    lambda j: '''zzzSubtotal'' as ' || dq(j)
                 ),
                 ', '
             )
@@ -78,23 +118,27 @@ static DefaultMacro dynamic_sql_examples_macros[] = {
             CASE WHEN grand_totals THEN length(rows) ELSE length(rows) - 1 END) /* If no grand_totals, we don't do all rows, we do rows-1 (there is no subtotal on first "row" parameter element)*/
     ]
     )"},
-    {DEFAULT_SCHEMA, "replace_zzz", {"rows", "extra_cols", nullptr}, {{nullptr, nullptr}}, R"( 
+    {DUCKDB_V2_MACRO_FUNCTION_TYPE_SCALAR, "replace_zzz",
+     {{"rows", NO_DEFAULT, nullptr}, {"extra_cols", NO_DEFAULT, nullptr}},
+     R"( 
         -- After sorting, remove the zzz's that forced subtotals and grand totals to the bottom
         'SELECT 
             replace(
                 replace(
-                    COLUMNS(c -> list_contains(['|| sq_concat(rows, ', ') ||', ' || 
+                    COLUMNS(lambda c: list_contains(['|| sq_concat(rows, ', ') ||', ' || 
                         sq_concat(extra_cols, ', ')|| '], c))::varchar,
                     ''zzzSubtotal'',
                     ''Subtotal''
                     ),
                 ''zzzGrand Total'',
                 ''Grand Total''),
-            columns(c -> NOT list_contains(['||sq_concat(rows, ', ')||'], c) AND c NOT IN (' || 
+            columns(lambda c: NOT list_contains(['||sq_concat(rows, ', ')||'], c) AND c NOT IN (' || 
                 sq_concat(extra_cols, ', ') ||'))
         '
     )"},
-    {DEFAULT_SCHEMA, "no_columns", {"table_names", "values", "rows", "filters", nullptr}, {{"values_axis", "'columns'"}, {"subtotals", "0"}, {"grand_totals", "0"}, {nullptr, nullptr}}, R"( 
+    {DUCKDB_V2_MACRO_FUNCTION_TYPE_SCALAR, "no_columns",
+     {{"table_names", NO_DEFAULT, nullptr}, {"values", NO_DEFAULT, nullptr}, {"rows", NO_DEFAULT, nullptr}, {"filters", NO_DEFAULT, nullptr}, {"values_axis", VARCHAR_DEFAULT, "columns"}, {"subtotals", FALSE_DEFAULT, nullptr}, {"grand_totals", FALSE_DEFAULT, nullptr}},
+     R"( 
         -- If no columns are being pivoted horizontally (columns parameter is an empty list), 
         -- use a group by operation to create the output table. 
         'FROM query_table(['||dq_concat(table_names, ', ')||']) 
@@ -107,10 +151,10 @@ static DefaultMacro dynamic_sql_examples_macros[] = {
             -- using the GROUPING function, since in these cases GROUPING SETS are in use.
             -- Then replace what would have been a NULL with the text Grand Total or Subtotal.
             '||CASE WHEN (subtotals OR grand_totals) AND length(rows) > 0 THEN 
-                nq_concat(list_transform(rows, (r) -> 'case when list_aggregate(['||nq_concat(
+                nq_concat(list_transform(rows, lambda r: 'case when list_aggregate(['||nq_concat(
                         list_transform(
                             rows,
-                            (i) -> 'GROUPING('||dq(i)||')'),
+                            lambda i: 'GROUPING('||dq(i)||')'),
                             ', ') ||'],
                         ''sum'') = '||length(rows)||' then ''Grand Total''
                     when GROUPING('||dq(r)||') = 1 then ''Subtotal'' 
@@ -140,7 +184,9 @@ static DefaultMacro dynamic_sql_examples_macros[] = {
         GROUP BY ' || 
             CASE WHEN subtotals AND length(rows) > 0 THEN 'ROLLUP ('|| dq_concat(rows, ', ') ||') ' 
             WHEN grand_totals AND length(rows) > 0  AND NOT subtotals THEN 'GROUPING SETS ((), ('|| dq_concat(rows, ', ') ||'))'
-            ELSE 'ALL ' 
+            -- Group explicitly rather than with GROUP BY ALL, which would also try to group on the UNNEST expressions
+            -- used when values_axis is rows
+            ELSE 'dummy_column' || coalesce(', ' || dq_concat(rows, ', '), '') || ' '
             END ||' 
         
         -- If subtotals were requested, but not grand_totals, filter out the grand_totals row
@@ -148,7 +194,7 @@ static DefaultMacro dynamic_sql_examples_macros[] = {
         list_aggregate(['||nq_concat(
                         list_transform(
                             rows,
-                            (i) -> 'GROUPING('||dq(i)||')'),
+                            lambda i: 'GROUPING('||dq(i)||')'),
                             ', ') ||'],
                         ''sum'') != '||length(rows) ELSE '' END|| '
         
@@ -159,14 +205,16 @@ static DefaultMacro dynamic_sql_examples_macros[] = {
                 nq_concat(
                     list_transform(
                         rows,
-                        (i) -> 'GROUPING('||dq(i)||'), '||dq(i)),
+                        lambda i: 'GROUPING('||dq(i)||'), '||dq(i)),
                     ', ') || '
                 -- If we have values_axis of rows, we need to include the value_names column to maintain deterministic ordering
                 ' ||CASE WHEN values_axis = 'rows' AND length(values) > 0 THEN ', value_names ' ELSE ' ' END
             ELSE 'ALL NULLS FIRST ' 
             END 
     )"},
-    {DEFAULT_SCHEMA, "columns_values_axis_columns", {"table_names", "values", "rows", "columns", "filters", nullptr}, {{"values_axis", "'columns'"}, {"subtotals", "0"}, {"grand_totals", "0"}, {nullptr, nullptr}}, R"( 
+    {DUCKDB_V2_MACRO_FUNCTION_TYPE_SCALAR, "columns_values_axis_columns",
+     {{"table_names", NO_DEFAULT, nullptr}, {"values", NO_DEFAULT, nullptr}, {"rows", NO_DEFAULT, nullptr}, {"columns", NO_DEFAULT, nullptr}, {"filters", NO_DEFAULT, nullptr}, {"values_axis", VARCHAR_DEFAULT, "columns"}, {"subtotals", FALSE_DEFAULT, nullptr}, {"grand_totals", FALSE_DEFAULT, nullptr}},
+     R"( 
         -- If columns are being pivoted outward (the columns parameter is in use), and the values_axis is columns, use a PIVOT statement.
         -- The PIVOT is wrapped in a CTE so that subtotal/grand_total indicators can be renamed to friendly names (without zzz)
         -- after having been sorted correctly.
@@ -185,7 +233,7 @@ static DefaultMacro dynamic_sql_examples_macros[] = {
                         '|| coalesce('WHERE 1=1 AND ' || nq_concat(filters, ' AND '), '')] || 
                         list_transform(
                             totals_list(rows, subtotals:=subtotals, grand_totals:=grand_totals),
-                            k -> 
+                            lambda k: 
                             'FROM query_table(['||dq_concat(table_names, ', ')||']) 
                             SELECT * replace(' || k || '), 1 as dummy_column
 
@@ -223,7 +271,9 @@ static DefaultMacro dynamic_sql_examples_macros[] = {
         ELSE ''
         END
     )"},
-    {DEFAULT_SCHEMA, "columns_values_axis_rows", {"table_names", "values", "rows", "columns", "filters", nullptr}, {{"values_axis", "'rows'"}, {"subtotals", "0"}, {"grand_totals", "0"}, {nullptr, nullptr}}, R"( 
+    {DUCKDB_V2_MACRO_FUNCTION_TYPE_SCALAR, "columns_values_axis_rows",
+     {{"table_names", NO_DEFAULT, nullptr}, {"values", NO_DEFAULT, nullptr}, {"rows", NO_DEFAULT, nullptr}, {"columns", NO_DEFAULT, nullptr}, {"filters", NO_DEFAULT, nullptr}, {"values_axis", VARCHAR_DEFAULT, "rows"}, {"subtotals", FALSE_DEFAULT, nullptr}, {"grand_totals", FALSE_DEFAULT, nullptr}},
+     R"( 
         -- If columns are being pivoted outward (the columns parameter is in use), and the values_axis is rows,
         -- use one PIVOT statement per value and stack them using UNION ALL BY NAME.
         -- The stack of PIVOTs is wrapped in a CTE so that subtotal/grand_total indicators can be renamed to friendly names 
@@ -231,7 +281,7 @@ static DefaultMacro dynamic_sql_examples_macros[] = {
         'WITH raw_pivot AS ( '||
             nq_concat(
                 -- For each value, use a PIVOT statement, then stack each value together with UNION ALL BY NAME
-                list_transform(values, (i) -> 
+                list_transform(values, lambda i: 
                     '
                     FROM (
                         PIVOT (
@@ -248,7 +298,7 @@ static DefaultMacro dynamic_sql_examples_macros[] = {
                                     '|| coalesce('WHERE 1=1 AND ' || nq_concat(filters, ' AND '), '')] || 
                                     list_transform(
                                         totals_list(rows, subtotals:=subtotals, grand_totals:=grand_totals),
-                                        k -> 
+                                        lambda k: 
                                         'FROM query_table(['||dq_concat(table_names, ', ')||']) 
                                         SELECT * replace(' || k || '), 1 as dummy_column, '|| sq(i) ||' AS value_names 
 
@@ -291,26 +341,9 @@ static DefaultMacro dynamic_sql_examples_macros[] = {
         ELSE ''
         END
     )"},
-    {nullptr, nullptr, {nullptr}, {{nullptr, nullptr}}, nullptr}};
-
-
-// To add a new table SQL macro, add a new macro to this array!
-// Copy and paste the top item in the array into the 
-// second-to-last position and make some modifications. 
-// (essentially, leave the last entry in the array as {nullptr, nullptr, {nullptr}, {{nullptr, nullptr}}, nullptr}
-
-// Keep the DEFAULT_SCHEMA (no change needed)
-// Replace "times_two_table" with a name for your macro
-// If your function has parameters without default values, add their names in quotes inside of the {}, with a nullptr at the end
-//      If you do not have parameters, simplify to {nullptr}
-// If your function has parameters with default values, add their names and values in quotes inside of {}'s inside of the {}.
-// Be sure to keep {nullptr, nullptr} at the end
-//      If you do not have parameters with default values, simplify to {nullptr, nullptr}
-// Add the text of your SQL macro as a raw string with the format R"( select 42; )" 
-
-// clang-format off
-static const DefaultTableMacro dynamic_sql_examples_table_macros[] = {
-	{DEFAULT_SCHEMA, "build_my_enum", {"table_names", "columns", "filters", nullptr}, {{nullptr, nullptr}},  R"(
+    {DUCKDB_V2_MACRO_FUNCTION_TYPE_TABLE, "build_my_enum",
+     {{"table_names", NO_DEFAULT, nullptr}, {"columns", NO_DEFAULT, nullptr}, {"filters", NO_DEFAULT, nullptr}},
+     R"(
         -- DuckDB MACROs must be a single statement, and to keep the PIVOT statement a single statement also,
         -- we need to already know the names of the columns that are being pivoted out. 
         -- This function is used to create an enum (in client code that uses this library)
@@ -325,13 +358,15 @@ static const DefaultTableMacro dynamic_sql_examples_table_macros[] = {
             -- only use the combinations that actually exist in the data. 
             -- This is achieved by only pivoting ON one expression (that has all columns concatenated together).
             -- Therefore, we concatenate everything together here with an _ separator.
-            '||coalesce(nq_concat(list_transform(dq_list(columns), (i) -> 'coalesce(' ||i||'::varchar , ''NULL'')'), ' || ''_'' || ')||'', '1')||'
+            '||coalesce(nq_concat(list_transform(dq_list(columns), lambda i: 'coalesce(' ||i||'::varchar , ''NULL'')'), ' || ''_'' || ')||'', '1')||'
         '|| coalesce('WHERE 1=1 AND ' || nq_concat(filters, ' AND '), '') ||'
         ORDER BY ALL
         '
         )
     )"},
-    {DEFAULT_SCHEMA, "pivot_table", {"table_names", "values", "rows", "columns", "filters", nullptr}, {{"values_axis", "'columns'"}, {"subtotals", "0"}, {"grand_totals", "0"}, {nullptr, nullptr}}, R"( 
+    {DUCKDB_V2_MACRO_FUNCTION_TYPE_TABLE, "pivot_table",
+     {{"table_names", NO_DEFAULT, nullptr}, {"values", NO_DEFAULT, nullptr}, {"rows", NO_DEFAULT, nullptr}, {"columns", NO_DEFAULT, nullptr}, {"filters", NO_DEFAULT, nullptr}, {"values_axis", VARCHAR_DEFAULT, "columns"}, {"subtotals", FALSE_DEFAULT, nullptr}, {"grand_totals", FALSE_DEFAULT, nullptr}},
+     R"( 
         -- Dynamically build up a SQL string then execute it using the query function.
         -- If the columns parameter is populated, a PIVOT statement will be executed.
         -- If an empty columns parameter is passed, then the statement will be a group by.
@@ -351,7 +386,9 @@ static const DefaultTableMacro dynamic_sql_examples_table_macros[] = {
         )
         SELECT * EXCLUDE (dummy_column)
     )"},
-    {DEFAULT_SCHEMA, "pivot_table_show_sql", {"table_names", "values", "rows", "columns", "filters", nullptr}, {{"values_axis", "'columns'"}, {"subtotals", "0"}, {"grand_totals", "0"}, {nullptr, nullptr}}, R"( 
+    {DUCKDB_V2_MACRO_FUNCTION_TYPE_TABLE, "pivot_table_show_sql",
+     {{"table_names", NO_DEFAULT, nullptr}, {"values", NO_DEFAULT, nullptr}, {"rows", NO_DEFAULT, nullptr}, {"columns", NO_DEFAULT, nullptr}, {"filters", NO_DEFAULT, nullptr}, {"values_axis", VARCHAR_DEFAULT, "columns"}, {"subtotals", FALSE_DEFAULT, nullptr}, {"grand_totals", FALSE_DEFAULT, nullptr}},
+     R"( 
         -- Show the SQL that pivot_table would have executed. 
         -- Useful for debugging or understanding the inner workings of pivot_table.
         SELECT 
@@ -363,60 +400,98 @@ static const DefaultTableMacro dynamic_sql_examples_table_macros[] = {
                     columns_values_axis_rows(table_names, values, rows, columns, filters, values_axis := 'rows', subtotals := subtotals, grand_totals := grand_totals)
                 END AS sql_string
     )"},
-	{nullptr, nullptr, {nullptr}, {{nullptr, nullptr}}, nullptr}
-	};
+};
 // clang-format on
 
-inline void PivotTableScalarFun(DataChunk &args, ExpressionState &state, Vector &result) {
-    auto &name_vector = args.data[0];
-    UnaryExecutor::Execute<string_t, string_t>(
-	    name_vector, result, args.size(),
-	    [&](string_t name) {
-			return StringVector::AddString(result, "PivotTable "+name.GetString()+" 🐥");;
-        });
+duckdb_v2_str ToStr(const char *text) {
+	duckdb_v2_str result;
+	result.ptr = text;
+	result.len = strlen(text);
+	return result;
 }
 
-static void LoadInternal(ExtensionLoader &loader) {
-    // Register a scalar function
-    auto pivot_table_scalar_function = ScalarFunction("pivot_table", {LogicalType::VARCHAR}, LogicalType::VARCHAR, PivotTableScalarFun);
-    loader.RegisterFunction(pivot_table_scalar_function);
-
-    // Scalar Macros
-	for (idx_t index = 0; dynamic_sql_examples_macros[index].name != nullptr; index++) {
-		auto info = DefaultFunctionGenerator::CreateInternalMacroInfo(dynamic_sql_examples_macros[index]);
-		loader.RegisterFunction(*info);
+bool CreateDefaultValue(duckdb_v2_factory_handle factory, const MacroParameter &parameter,
+                        duckdb_v2_value_handle *out_value, duckdb_v2_error_info_handle *err) {
+	*out_value = nullptr;
+	switch (parameter.default_kind) {
+	case NO_DEFAULT:
+		return true;
+	case FALSE_DEFAULT:
+	case TRUE_DEFAULT:
+		return duckdb_v2_value_create_bool(factory, parameter.default_kind == TRUE_DEFAULT, out_value, err) ==
+		       DUCKDB_V2_ERROR_NONE;
+	case VARCHAR_DEFAULT: {
+		auto text = ToStr(parameter.varchar_default);
+		return duckdb_v2_value_create_varchar(factory, &text, out_value, err) == DUCKDB_V2_ERROR_NONE;
 	}
-    // Table Macros
-    for (idx_t index = 0; dynamic_sql_examples_table_macros[index].name != nullptr; index++) {
-		auto table_info = DefaultTableFunctionGenerator::CreateTableMacroInfo(dynamic_sql_examples_table_macros[index]);
-        loader.RegisterFunction(*table_info);
 	}
+	return false;
 }
 
-void PivotTableExtension::Load(ExtensionLoader &loader) {
-	LoadInternal(loader);
-}
-std::string PivotTableExtension::Name() {
-	return "pivot_table";
+bool RegisterMacro(duckdb_v2_extension_handle extension, duckdb_v2_factory_handle factory,
+                   duckdb_v2_logical_type_handle any_type, const PivotTableMacro &macro,
+                   duckdb_v2_error_info_handle *err) {
+	duckdb_v2_macro_function_handle function = nullptr;
+	bool success = false;
+	do {
+		if (duckdb_v2_macro_function_create(factory, macro.type, &function, err) != DUCKDB_V2_ERROR_NONE) {
+			break;
+		}
+		auto name = ToStr(macro.name);
+		if (duckdb_v2_macro_function_set_name(function, &name, err) != DUCKDB_V2_ERROR_NONE) {
+			break;
+		}
+		auto body = ToStr(macro.body);
+		if (duckdb_v2_macro_function_set_body(function, &body, err) != DUCKDB_V2_ERROR_NONE) {
+			break;
+		}
+		duckdb_v2_function_signature_handle signature;
+		if (duckdb_v2_macro_function_get_signature(function, &signature, err) != DUCKDB_V2_ERROR_NONE) {
+			break;
+		}
+		bool parameters_added = true;
+		for (const auto &parameter : macro.parameters) {
+			duckdb_v2_value_handle default_value;
+			if (!CreateDefaultValue(factory, parameter, &default_value, err)) {
+				parameters_added = false;
+				break;
+			}
+			auto parameter_name = ToStr(parameter.name);
+			// ANY leaves the parameter untyped, like a parameter of a SQL CREATE MACRO statement
+			auto status = duckdb_v2_function_signature_add_parameter(signature, &parameter_name, any_type, default_value,
+			                                                         DUCKDB_V2_FUNCTION_PARAMETER_KIND_STANDARD, err);
+			duckdb_v2_value_destroy(&default_value);
+			if (status != DUCKDB_V2_ERROR_NONE) {
+				parameters_added = false;
+				break;
+			}
+		}
+		if (!parameters_added) {
+			break;
+		}
+		success = duckdb_v2_extension_register_macro_function(extension, function, err) == DUCKDB_V2_ERROR_NONE;
+	} while (false);
+	duckdb_v2_macro_function_destroy(&function);
+	return success;
 }
 
-std::string PivotTableExtension::Version() const {
-#ifdef EXT_VERSION_PIVOT_TABLE
-	return EXT_VERSION_PIVOT_TABLE;
-#else
-	return "";
-#endif
+} // namespace
+
+DUCKDB_EXTENSION_ENTRYPOINT(duckdb_v2_extension_handle extension, duckdb_v2_context_handle context,
+                            duckdb_v2_error_info_handle *err) {
+	duckdb_v2_factory_handle factory;
+	if (duckdb_v2_context_get_factory(context, &factory, err) != DUCKDB_V2_ERROR_NONE) {
+		return;
+	}
+	duckdb_v2_logical_type_handle any_type = nullptr;
+	if (duckdb_v2_factory_create_type_from_id(factory, DUCKDB_V2_LOGICAL_TYPE_ID_ANY, nullptr, nullptr, 0, &any_type,
+	                                          err) != DUCKDB_V2_ERROR_NONE) {
+		return;
+	}
+	for (const auto &macro : PIVOT_TABLE_MACROS) {
+		if (!RegisterMacro(extension, factory, any_type, macro, err)) {
+			break;
+		}
+	}
+	duckdb_v2_logical_type_destroy(&any_type);
 }
-
-} // namespace duckdb
-
-extern "C" {
-
-DUCKDB_CPP_EXTENSION_ENTRY(pivot_table, loader) {
-	duckdb::LoadInternal(loader);
-}
-}
-
-#ifndef DUCKDB_EXTENSION_MAIN
-#error DUCKDB_EXTENSION_MAIN not defined
-#endif

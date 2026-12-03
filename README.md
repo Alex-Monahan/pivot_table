@@ -1,12 +1,13 @@
 # Pivot_table
 
-This repository is based on https://github.com/duckdb/extension-template, check it out if you want to build and ship your own DuckDB extension.
+This repository is based on https://github.com/duckdb/extension-template-c, check it out if you want to build and ship your own DuckDB extension using the C API.
 
 ---
 
 This extension, pivot_table, allow you to pivot your data using a spreadsheet-like pivot API.
 It is also similar to the Pandas `pivot_table` function. 
-It does this solely through SQL macros - there are no C++ functions as a part of this extension.
+It does this solely through SQL macros. The extension's only native code registers those macros through the DuckDB C API
+(`duckdb_v2_extension_register_macro_function`), so it does not depend on DuckDB's C++ internals.
 
 Supporting this API means that depending on the parameters, sometimes the DuckDB `PIVOT` function is needed, and other times, a `GROUP BY` will suffice. 
 This extension will dynamically generate the required SQL (in a manner that is safe from SQL injection) and then produce the desired output.
@@ -127,34 +128,27 @@ FROM pivot_table(['business_metrics'],
 **As a note, it may be best to wrap any use of these functions in a transaction using `BEGIN;` and `COMMIT;`, as the enum is a global object that can be edited concurrently.**
 
 ## Building
-### Managing dependencies
-DuckDB extensions uses VCPKG for dependency management. Enabling VCPKG is very simple: follow the [installation instructions](https://vcpkg.io/en/getting-started) or just run the following:
-```shell
-git clone https://github.com/Microsoft/vcpkg.git
-./vcpkg/bootstrap-vcpkg.sh
-export VCPKG_TOOLCHAIN_PATH=`pwd`/vcpkg/scripts/buildsystems/vcpkg.cmake
-```
-Note: VCPKG is only required for extensions that want to rely on it for dependency management. If you want to develop an extension without dependencies, or want to do your own dependency management, just skip this step. Note that the example extension uses VCPKG to build with a dependency for instructive purposes, so when skipping this step the build may not work without removing the dependency.
+This extension uses the DuckDB C extension API, so building it does not require building DuckDB.
+Macro registration is part of the V2 C API, which is unstable in DuckDB 2.0: the binary is pinned to
+`TARGET_DUCKDB_VERSION` (see the `Makefile`) and must be rebuilt for each DuckDB release.
 
 ### Build steps
-Now to build the extension, run:
+Requirements: CMake, a C/C++ compiler, Python 3 (used for the test runner) and Git.
 ```sh
-make
+git submodule update --init --recursive
+make configure
+make debug
 ```
-The main binaries that will be built are:
-```sh
-./build/release/duckdb
-./build/release/test/unittest
-./build/release/extension/pivot_table/pivot_table.duckdb_extension
-```
-- `duckdb` is the binary for the duckdb shell with the extension code automatically loaded.
-- `unittest` is the test runner of duckdb. Again, the extension is already linked into the binary.
-- `pivot_table.duckdb_extension` is the loadable binary as it would be distributed.
+The extension is built to `./build/debug/pivot_table.duckdb_extension` (`make release` builds `./build/release/...`).
+
+To target a different DuckDB version, change `TARGET_DUCKDB_VERSION` in the `Makefile` and copy that version's
+`src/include/duckdb_v2.h` and `src/include/duckdb_extension_v2.h` into `duckdb_capi/`.
 
 ## Running the extension
-To run the extension code, simply start the shell with `./build/release/duckdb`.
-
-Now we can use the features from the extension directly in DuckDB. 
+Start DuckDB with unsigned extensions allowed (`duckdb -unsigned`), then load the built extension:
+```sql
+LOAD './build/debug/pivot_table.duckdb_extension';
+```
 
 Here is a basic example:
 ```
@@ -175,9 +169,9 @@ D select * FROM pivot_table(['my_table'],[], ['col3'], [], []);
 See above for a more complex example.
 
 ## Running the tests
-Different tests can be created for DuckDB extensions. The primary way of testing DuckDB extensions should be the SQL tests in `./test/sql`. These SQL tests can be run using:
+The SQL tests in `./test/sql` run with DuckDB's Python sqllogictest runner, against the DuckDB version in `TARGET_DUCKDB_VERSION`:
 ```sh
-make test
+make test_debug
 ```
 
 ### Installing the deployed binaries
