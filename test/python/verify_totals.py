@@ -48,7 +48,7 @@ def column_key_sql(columns, level):
 
 def expected_column_names(con, table_names, columns, filters, column_subtotals, column_grand_totals):
     # Distinct combinations in sorted order, then insert subtotal columns after the last member of each group (Excel)
-    where = (' WHERE ' + ' AND '.join(filters)) if filters else ''
+    where = (' WHERE ' + ' AND '.join('(' + f + '\n)' for f in filters)) if filters else ''
     union = ' UNION ALL '.join('SELECT * FROM %s' % dq(t) for t in table_names)
     combos = con.execute(
         'SELECT DISTINCT [%s] AS k FROM (%s)%s ORDER BY k' %
@@ -70,7 +70,7 @@ def oracle(con, table_names, values, rows, columns, filters, values_axis, subtot
            column_subtotals, column_grand_totals):
     """Returns {(row label tuple, column name): value} computed with plain GROUP BYs."""
     union = ' UNION ALL BY NAME '.join('SELECT * FROM %s' % dq(t) for t in table_names)
-    where = (' WHERE ' + ' AND '.join(filters)) if filters else ''
+    where = (' WHERE ' + ' AND '.join('(' + f + '\n)' for f in filters)) if filters else ''
     aggregates = values if values else ['count(*)']
     row_totals = (subtotals or grand_totals) and len(rows) > 0
     cells = {}
@@ -161,7 +161,7 @@ def check_no_columns(con, table_names, values, rows, filters, values_axis='colum
     assert names == expected_names, (call, names, expected_names)
 
     union = ' UNION ALL BY NAME '.join('SELECT * FROM %s' % dq(t) for t in table_names)
-    where = (' WHERE ' + ' AND '.join(filters)) if filters else ''
+    where = (' WHERE ' + ' AND '.join('(' + f + '\n)' for f in filters)) if filters else ''
     row_totals = (subtotals or grand_totals) and len(rows) > 0
     expected = []
     for row_level in levels(len(rows), subtotals and len(rows) > 0, grand_totals and len(rows) > 0):

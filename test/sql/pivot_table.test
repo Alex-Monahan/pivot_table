@@ -6480,9 +6480,9 @@ Grand Total	4
 # pivot_table_column_values applies the filters the same way
 
 query I
-SELECT pivot_table_column_values(['my_table'], ['col3'], ['col1 = 1 OR col1 = 2', 'col2 = 0']) AS v
+SELECT pivot_table_column_values(['my_table'], ['col2'], ['col1 = 1 OR col1 = 2', 'col2 = 0']) AS v
 ----
-[[0], [1]]
+[[0]]
 
 statement ok
 SET VARIABLE pivot_table_column_values = pivot_table_column_values(['my_table'], ['col3'], ['col1 = 1 OR col1 = 2', 'col2 = 0'])
@@ -7091,3 +7091,33 @@ statement error
 SELECT * FROM pivot_table_show_sql(['my_table'], ['count(*)'], ['col1'], [], [], values_axis := 'row')
 ----
 pivot_table: values_axis must be 'columns' or 'rows', not 'row'
+
+### Filters that use OR, in the other code paths
+
+# With a trailing comment as well, in pivot_table_column_values
+
+statement ok
+SET VARIABLE pivot_table_column_values = pivot_table_column_values(['my_table'], ['col3'], ['col1 = 1 OR col1 = 2', 'col2 = 0 -- a comment'])
+
+query I
+SELECT getvariable('pivot_table_column_values') AS v
+----
+[[0], [1]]
+
+# With the columns parameter and values on rows
+
+query IIII
+FROM pivot_table(['my_table'], ['count(*)', 'sum(col4)'], ['col1'], ['col3'], ['col1 = 1 OR col1 = 2', 'col2 = 0 -- a comment'], values_axis := 'rows')
+----
+1	count(*)	1	1
+1	sum(col4)	1	1
+2	count(*)	1	1
+2	sum(col4)	1	1
+
+# With the columns parameter and values on columns
+
+query III
+FROM pivot_table(['my_table'], ['count(*)'], ['col1'], ['col3'], ['col1 = 1 OR col1 = 2', 'col2 = 0 -- a comment'])
+----
+1	1	1
+2	1	1
