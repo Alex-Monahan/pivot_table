@@ -73,13 +73,7 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
     )"},
     {DUCKDB_V2_MACRO_FUNCTION_TYPE_SCALAR, "nq_concat",
      {{"my_list", NO_DEFAULT, nullptr}, {"separator", NO_DEFAULT, nullptr}},
-     R"( 
-        -- We want to tolerate cases where a list is blank and use it to remove entire clauses
-        -- (Ex: if there are no filters, there should be no where clause at all)
-        CASE WHEN length(my_list) = 0 THEN NULL
-        ELSE list_reduce(nq_list(my_list), lambda x, y: x || separator || y)
-        END
-    )"},
+     R"( sql_concat(nq_list(my_list), separator) )"},
     {DUCKDB_V2_MACRO_FUNCTION_TYPE_SCALAR, "values_sql",
      {{"values", NO_DEFAULT, nullptr}},
      R"(
@@ -89,20 +83,10 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
     )"},
     {DUCKDB_V2_MACRO_FUNCTION_TYPE_SCALAR, "sq_concat",
      {{"my_list", NO_DEFAULT, nullptr}, {"separator", NO_DEFAULT, nullptr}},
-     R"(
-        -- An empty list returns NULL, so callers can coalesce away entire clauses
-        CASE WHEN length(my_list) = 0 THEN NULL
-        ELSE list_reduce(sq_list(my_list), lambda x, y: x || separator || y)
-        END
-    )"},
+     R"( sql_concat(sq_list(my_list), separator) )"},
     {DUCKDB_V2_MACRO_FUNCTION_TYPE_SCALAR, "dq_concat",
      {{"my_list", NO_DEFAULT, nullptr}, {"separator", NO_DEFAULT, nullptr}},
-     R"(
-        -- An empty list returns NULL, so callers can coalesce away entire clauses
-        CASE WHEN length(my_list) = 0 THEN NULL
-        ELSE list_reduce(dq_list(my_list), lambda x, y: x || separator || y)
-        END
-    )"},
+     R"( sql_concat(dq_list(my_list), separator) )"},
     {DUCKDB_V2_MACRO_FUNCTION_TYPE_SCALAR, "where_sql",
      {{"filters", NO_DEFAULT, nullptr}},
      R"(
