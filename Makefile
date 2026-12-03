@@ -6,12 +6,27 @@ PROJ_DIR := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))
 EXTENSION_NAME=pivot_table
 
 # The extension registers its SQL macros with the V2 C API's macro registration
-# (duckdb_v2_extension_register_macro_function), which is only available as unstable API in DuckDB 2.0.
-# Unstable API binaries are pinned to TARGET_DUCKDB_VERSION: rebuild (no code changes expected) for each new DuckDB release.
+# (duckdb_v2_extension_register_macro_function). No V2 function is stable yet in DuckDB 2.x, so the binaries are
+# pinned to TARGET_DUCKDB_VERSION (ABI type C_STRUCT_UNSTABLE) and must be rebuilt for each DuckDB release.
+# The community extensions repository rebuilds every extension for each new DuckDB release, and the target version
+# follows the DuckDB version being built (below), so no code change is needed as long as the API used here is unchanged.
+# Once DuckDB stabilizes these functions, set this to 0 to build a single binary for all later DuckDB versions.
 USE_UNSTABLE_C_API=1
 
-# The DuckDB version to target
+# The V2 C API (the Wasm entrypoint is <name>_init_c_api_v2)
+CAPI_VERSION=2
+
+# The DuckDB version to target. In CI, the extension-ci-tools pass the DuckDB version being built in DUCKDB_VERSION:
+# when it is a release (vX.Y.Z), target it, so that rebuilding for a new DuckDB release produces binaries for that release.
+# Otherwise (local builds, or builds against an unreleased DuckDB commit) target the default version.
 TARGET_DUCKDB_VERSION=v2.0.1
+ifneq ($(filter v%,$(DUCKDB_VERSION)),)
+ifeq ($(words $(subst ., ,$(DUCKDB_VERSION))),3)
+ifeq ($(findstring -,$(DUCKDB_VERSION)),)
+	TARGET_DUCKDB_VERSION=$(DUCKDB_VERSION)
+endif
+endif
+endif
 
 all: configure release
 
@@ -23,6 +38,12 @@ configure: venv platform extension_version
 
 debug: build_extension_library_debug build_extension_with_metadata_debug
 release: build_extension_library_release build_extension_with_metadata_release
+
+# Unstable C API binaries must be compiled with the headers of TARGET_DUCKDB_VERSION (see scripts/sync_duckdb_v2_headers.py)
+.PHONY: sync_duckdb_v2_headers
+sync_duckdb_v2_headers:
+	$(PYTHON_VENV_BIN) scripts/sync_duckdb_v2_headers.py $(TARGET_DUCKDB_VERSION)
+build_extension_library_debug build_extension_library_release: sync_duckdb_v2_headers
 
 test: test_debug
 test_debug: test_extension_debug

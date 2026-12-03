@@ -214,8 +214,12 @@ Sort expressions are escaped like the `values` parameter (no semicolons, and `qu
 
 ## Building
 This extension uses the DuckDB C extension API, so building it does not require building DuckDB.
-Macro registration is part of the V2 C API, which is unstable in DuckDB 2.0: the binary is pinned to
+Macro registration is part of the V2 C API, which is unstable in DuckDB 2.x: the binary is pinned to
 `TARGET_DUCKDB_VERSION` (see the `Makefile`) and must be rebuilt for each DuckDB release.
+The build follows the DuckDB version being built in CI (`DUCKDB_VERSION`, set by the extension-ci-tools), so when the
+community extensions repository rebuilds all extensions for a new DuckDB release, this extension is rebuilt for that
+release without any change here (as long as the C API functions it uses are unchanged). Once DuckDB stabilizes them,
+setting `USE_UNSTABLE_C_API=0` produces a single binary that loads in all later DuckDB versions.
 
 ### Build steps
 Requirements: CMake, a C/C++ compiler, Python 3 (used for the test runner) and Git.
@@ -226,8 +230,10 @@ make debug
 ```
 The extension is built to `./build/debug/pivot_table.duckdb_extension` (`make release` builds `./build/release/...`).
 
-To target a different DuckDB version, change `TARGET_DUCKDB_VERSION` in the `Makefile` and copy that version's
-`src/include/duckdb_v2.h` and `src/include/duckdb_extension_v2.h` into `duckdb_capi/`.
+To target a different DuckDB release, run the build with `DUCKDB_VERSION` set (Ex: `DUCKDB_VERSION=v2.0.0 make configure release`),
+or change the default `TARGET_DUCKDB_VERSION` in the `Makefile`. The build downloads that release's
+`duckdb_v2.h` and `duckdb_extension_v2.h` into `duckdb_capi/` (`duckdb_capi/DUCKDB_VERSION` records which release they are from),
+and the tests run against the same release.
 
 ## Running the extension
 Start DuckDB with unsigned extensions allowed (`duckdb -unsigned`), then load the built extension:
