@@ -41,6 +41,7 @@ jobs:
         with:
           submodules: recursive
       - name: Check which DuckDB version the build targets
+        if: matrix.check == 'verify_totals'
         run: test/make/test_target_duckdb_version.sh
       - name: Build
         run: make configure debug

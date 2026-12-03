@@ -20,7 +20,7 @@ check() {
 	local stdout version warning stderr_file
 	stderr_file=$(mktemp)
 	# Start from a clean environment for the variables the Makefile reads (and for make's own variables)
-	stdout=$(env -u DUCKDB_VERSION -u DUCKDB_GIT_VERSION -u DUCKDB_COMMIT -u DUCKDB_TAG -u TARGET_DUCKDB_VERSION \
+	stdout=$(env -u DUCKDB_VERSION -u DUCKDB_GIT_VERSION -u DUCKDB_TAG -u TARGET_DUCKDB_VERSION \
 		-u GITHUB_ACTIONS -u MAKEFLAGS -u MAKELEVEL -u MFLAGS "${env_args[@]}" \
 		make --no-print-directory -s print_target_duckdb_version "${make_args[@]}" 2>"$stderr_file")
 	version=$(printf '%s\n' "$stdout" | tail -n 1)
