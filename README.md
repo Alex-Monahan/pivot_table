@@ -220,7 +220,8 @@ Macro registration is part of the V2 C API, which is unstable in DuckDB 2.x: the
 `TARGET_DUCKDB_VERSION` (see the `Makefile`) and must be rebuilt for each DuckDB release.
 The build follows the DuckDB version being built in CI (`DUCKDB_VERSION`, set by the extension-ci-tools), so when the
 community extensions repository rebuilds all extensions for a new DuckDB release, this extension is rebuilt for that
-release without any change here (as long as the C API functions it uses are unchanged). Once DuckDB stabilizes them,
+release without any change here (as long as the C API functions it uses are unchanged). A CI build of a DuckDB version
+that is not a release (Ex: a commit of DuckDB's main branch) targets the default version instead, with a warning. Once DuckDB stabilizes them,
 setting `USE_UNSTABLE_C_API=0` produces a single binary that loads in all later DuckDB versions.
 
 ### Build steps
@@ -233,7 +234,8 @@ make debug
 The extension is built to `./build/debug/pivot_table.duckdb_extension` (`make release` builds `./build/release/...`).
 
 To target a different DuckDB release, run the build with `DUCKDB_VERSION` set (Ex: `DUCKDB_VERSION=v2.0.0 make configure release`),
-or change the default `TARGET_DUCKDB_VERSION` in the `Makefile`. The build downloads that release's
+or with `TARGET_DUCKDB_VERSION` set, or change the default `TARGET_DUCKDB_VERSION` in the `Makefile`
+(`test/make/test_target_duckdb_version.sh` checks which version is targeted). The build downloads that release's
 `duckdb_v2.h` and `duckdb_extension_v2.h` into `duckdb_capi/` (`duckdb_capi/DUCKDB_VERSION` records which release they are from),
 and the tests run against the same release.
 

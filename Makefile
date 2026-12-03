@@ -16,15 +16,19 @@ USE_UNSTABLE_C_API=1
 # The V2 C API (the Wasm entrypoint is <name>_init_c_api_v2)
 CAPI_VERSION=2
 
-# The DuckDB version to target. In CI, the extension-ci-tools pass the DuckDB version being built (DUCKDB_TAG,
-# DUCKDB_VERSION or DUCKDB_GIT_VERSION, depending on the extension-ci-tools version and on whether a commit is pinned):
+# The DuckDB version to target. In CI, the extension-ci-tools pass the DuckDB version being built to every build,
+# including Docker builds (DUCKDB_VERSION, and DUCKDB_GIT_VERSION, which is the pinned commit if any, else DUCKDB_VERSION):
 # target the first of them that is a release (vX.Y.Z), so that rebuilding for a new DuckDB release produces binaries
-# for that release. Otherwise (local builds, or builds of an unreleased DuckDB commit) target the default version.
-TARGET_DUCKDB_VERSION=v2.0.1
+# for that release. Otherwise (local builds, or builds of an unreleased DuckDB commit) target the default version,
+# with a warning in CI, because those binaries only load in the default version.
+TARGET_DUCKDB_VERSION ?= v2.0.1
 duckdb_release = $(if $(filter v%,$(1)),$(if $(findstring -,$(1)),,$(if $(filter 3,$(words $(subst ., ,$(1)))),$(1))))
-CI_DUCKDB_RELEASE := $(firstword $(call duckdb_release,$(DUCKDB_TAG)) $(call duckdb_release,$(DUCKDB_VERSION)) $(call duckdb_release,$(DUCKDB_GIT_VERSION)))
+CI_DUCKDB_RELEASE := $(firstword $(call duckdb_release,$(DUCKDB_VERSION)) $(call duckdb_release,$(DUCKDB_GIT_VERSION)))
 ifneq ($(CI_DUCKDB_RELEASE),)
 	TARGET_DUCKDB_VERSION=$(CI_DUCKDB_RELEASE)
+else ifneq ($(strip $(DUCKDB_VERSION)$(DUCKDB_GIT_VERSION)),)
+$(warning Building against DuckDB $(strip $(DUCKDB_VERSION) $(DUCKDB_GIT_VERSION)), which is not a release (vX.Y.Z): \
+	the binary targets DuckDB $(TARGET_DUCKDB_VERSION) instead, and only loads in that version)
 endif
 
 all: configure release
@@ -58,3 +62,7 @@ verify_totals: debug
 # Check the order of the rows produced by the sort parameter against an independent oracle
 verify_sort: debug
 	$(PYTHON_VENV_BIN) test/python/verify_sort.py build/debug/$(EXTENSION_NAME).duckdb_extension
+
+# Print the DuckDB version the build targets (see test/make/test_target_duckdb_version.sh)
+print_target_duckdb_version:
+	@echo $(TARGET_DUCKDB_VERSION)
