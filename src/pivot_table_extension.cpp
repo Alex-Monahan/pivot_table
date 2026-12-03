@@ -533,15 +533,15 @@ duckdb_v2_str ToStr(const char *text) {
 	return result;
 }
 
-bool CreateDefaultValue(duckdb_v2_factory_handle factory, duckdb_v2_logical_type_handle null_type,
-                        duckdb_v2_logical_type_handle varchar_type, const MacroParameter &parameter, duckdb_v2_value_handle *out_value,
-                        duckdb_v2_error_info_handle *err) {
+bool CreateDefaultValue(duckdb_v2_factory_handle factory, duckdb_v2_logical_type_handle varchar_type,
+                        const MacroParameter &parameter, duckdb_v2_value_handle *out_value, duckdb_v2_error_info_handle *err) {
 	*out_value = nullptr;
 	switch (parameter.default_kind) {
 	case NO_DEFAULT:
 		return true;
 	case NULL_DEFAULT:
-		return duckdb_v2_value_create_null(factory, null_type, out_value, err) == DUCKDB_V2_ERROR_NONE;
+		// (Only column_values has a NULL default, and cast_column_values casts it whatever its type)
+		return duckdb_v2_value_create_null(factory, varchar_type, out_value, err) == DUCKDB_V2_ERROR_NONE;
 	case FALSE_DEFAULT:
 	case TRUE_DEFAULT:
 		return duckdb_v2_value_create_bool(factory, parameter.default_kind == TRUE_DEFAULT, out_value, err) ==
@@ -557,8 +557,8 @@ bool CreateDefaultValue(duckdb_v2_factory_handle factory, duckdb_v2_logical_type
 }
 
 bool RegisterMacro(duckdb_v2_extension_handle extension, duckdb_v2_factory_handle factory,
-                   duckdb_v2_logical_type_handle any_type, duckdb_v2_logical_type_handle null_type,
-                   duckdb_v2_logical_type_handle varchar_type, const PivotTableMacro &macro,
+                   duckdb_v2_logical_type_handle any_type, duckdb_v2_logical_type_handle varchar_type,
+                   const PivotTableMacro &macro,
                    duckdb_v2_error_info_handle *err) {
 	duckdb_v2_macro_function_handle function = nullptr;
 	bool success = false;
@@ -581,7 +581,7 @@ bool RegisterMacro(duckdb_v2_extension_handle extension, duckdb_v2_factory_handl
 		bool parameters_added = true;
 		for (const auto &parameter : macro.parameters) {
 			duckdb_v2_value_handle default_value;
-			if (!CreateDefaultValue(factory, null_type, varchar_type, parameter, &default_value, err)) {
+			if (!CreateDefaultValue(factory, varchar_type, parameter, &default_value, err)) {
 				parameters_added = false;
 				break;
 			}
@@ -613,23 +613,18 @@ DUCKDB_EXTENSION_ENTRYPOINT(duckdb_v2_extension_handle extension, duckdb_v2_cont
 		return;
 	}
 	duckdb_v2_logical_type_handle any_type = nullptr;
-	duckdb_v2_logical_type_handle null_type = nullptr;
 	duckdb_v2_logical_type_handle varchar_type = nullptr;
-	auto null_type_text = ToStr("VARCHAR[][]");
 	if (duckdb_v2_factory_create_type_from_id(factory, DUCKDB_V2_LOGICAL_TYPE_ID_ANY, nullptr, nullptr, 0, &any_type,
 	                                          err) == DUCKDB_V2_ERROR_NONE &&
-	    // NULL defaults are only used for column_values (lists of combinations of values), typed as VARCHAR[][]
-	    duckdb_v2_factory_create_type_from_text(factory, &null_type_text, &null_type, err) == DUCKDB_V2_ERROR_NONE &&
-	    // The element type of the empty list default of the sort parameter
+	    // The type of the NULL default of column_values, and the element type of the empty list default of sort
 	    duckdb_v2_factory_create_type_from_id(factory, DUCKDB_V2_LOGICAL_TYPE_ID_VARCHAR, nullptr, nullptr, 0,
 	                                          &varchar_type, err) == DUCKDB_V2_ERROR_NONE) {
 		for (const auto &macro : PIVOT_TABLE_MACROS) {
-			if (!RegisterMacro(extension, factory, any_type, null_type, varchar_type, macro, err)) {
+			if (!RegisterMacro(extension, factory, any_type, varchar_type, macro, err)) {
 				break;
 			}
 		}
 	}
 	duckdb_v2_logical_type_destroy(&varchar_type);
-	duckdb_v2_logical_type_destroy(&null_type);
 	duckdb_v2_logical_type_destroy(&any_type);
 }
