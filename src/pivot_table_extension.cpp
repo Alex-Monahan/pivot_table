@@ -80,6 +80,13 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
         ELSE list_reduce(nq_list(my_list), lambda x, y: x || separator || y)
         END
     )"},
+    {DUCKDB_V2_MACRO_FUNCTION_TYPE_SCALAR, "values_sql",
+     {{"values", NO_DEFAULT, nullptr}},
+     R"(
+        -- The values parameter as a comma separated list of expressions (NULL if there are none).
+        -- Each expression ends its line, so that a trailing -- comment cannot hide the expressions after it.
+        nq_concat(list_transform(values, lambda v: v || chr(10)), ', ')
+    )"},
     {DUCKDB_V2_MACRO_FUNCTION_TYPE_SCALAR, "sq_concat",
      {{"my_list", NO_DEFAULT, nullptr}, {"separator", NO_DEFAULT, nullptr}},
      R"(
@@ -189,7 +196,7 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
             '||CASE WHEN values_axis != 'rows' OR length(values) = 0 THEN '' 
                 ELSE ' UNNEST(['||sq_concat(values, ', ')||']) AS value_names, 
                     UNNEST([' END||'
-                    '||coalesce(nq_concat(values, ', ')||' ', '') ||'
+                    '||coalesce(values_sql(values), '') ||'
             '||CASE WHEN values_axis != 'rows' OR length(values) = 0 THEN '' ELSE ']) AS values ' END||'
         
         -- FILTERS 
@@ -324,7 +331,7 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
 
             -- VALUES
             -- If values are passed in, use one or more values as summary metrics
-            '|| coalesce('USING '||nq_concat(values, ', '), '')||'
+            '|| coalesce('USING '||values_sql(values), '')||'
 
             -- ROWS
             GROUP BY dummy_column' || coalesce(', ' || sql_concat(row_label_columns(rows), ', '), '') || ', __pivot_row_level

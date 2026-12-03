@@ -7025,3 +7025,36 @@ FROM pivot_table(['my_table'], ['count(*)'], ['col1'], [], ['col1 IN (1, 2)'], s
 ----
 1	10
 2	9
+
+### Comments in values
+
+# A trailing -- comment in a value does not hide the values after it
+
+# Without columns
+
+query III
+FROM pivot_table(['my_table'], ['sum(col4) -- a comment', 'count(*)'], ['col3'], [], [])
+----
+0	50	50
+1	50	50
+
+# Without columns, values on rows
+
+query III
+FROM pivot_table(['my_table'], ['sum(col4) -- a comment', 'count(*)'], ['col3'], [], [], values_axis := 'rows')
+----
+0	count(*)	50
+0	sum(col4) -- a comment	50
+1	count(*)	50
+1	sum(col4) -- a comment	50
+
+statement ok
+SET VARIABLE pivot_table_column_values = pivot_table_column_values(['my_table'], ['col3'], [])
+
+# With columns (all four value columns)
+
+query IIIII
+FROM pivot_table(['my_table'], ['sum(col4) -- a comment', 'count(*)'], ['col2'], ['col3'], ['col2 < 2'])
+----
+0	10	10	10	10
+1	10	10	10	10
