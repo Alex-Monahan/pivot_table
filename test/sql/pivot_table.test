@@ -6984,3 +6984,44 @@ Subtotal	Grand Total	2
 Subtotal	x	1
 Subtotal	Subtotal	3
 Grand Total	Grand Total	15
+
+### NULL and blank filters and sort expressions are ignored
+
+# A NULL filter does not remove the other filters
+
+query II
+FROM pivot_table(['my_table'], ['count(*)'], ['col1'], [], ['col1 IN (1, 2)', NULL])
+----
+1	10
+2	9
+
+# Blank filters are ignored
+
+query II
+FROM pivot_table(['my_table'], ['count(*)'], ['col1'], [], ['col1 IN (1, 2)', '', '  '])
+----
+1	10
+2	9
+
+# also by pivot_table_column_values
+
+query I
+SELECT pivot_table_column_values(['my_table'], ['col1'], ['col1 IN (1, 2)', NULL]) AS v
+----
+[[1], [2]]
+
+# NULL and blank sort expressions are ignored
+
+query II
+FROM pivot_table(['my_table'], ['count(*)'], ['col1'], [], ['col1 IN (1, 2)'], sort := ['col1 desc', NULL, ''])
+----
+2	9
+1	10
+
+# which can leave the default order
+
+query II
+FROM pivot_table(['my_table'], ['count(*)'], ['col1'], [], ['col1 IN (1, 2)'], sort := [NULL])
+----
+1	10
+2	9

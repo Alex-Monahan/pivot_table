@@ -102,7 +102,9 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
         -- The WHERE clause for the filters parameter, or an empty string if there are no filters.
         -- Each filter is wrapped in parentheses, so that a filter with OR (Ex: 'a = 1 OR b = 2') is combined correctly
         -- with the others. The closing parenthesis goes on a new line, so that a trailing -- comment cannot hide it.
-        coalesce('WHERE ' || nq_concat(list_transform(filters, lambda f: '(' || f || chr(10) || ')'), ' AND '), '')
+        -- NULL and blank filters are ignored (otherwise a NULL would remove the whole WHERE clause).
+        coalesce('WHERE ' || nq_concat(list_transform(list_filter(filters, lambda f: trim(f) != ''),
+            lambda f: '(' || f || chr(10) || ')'), ' AND '), '')
     )"},
     {DUCKDB_V2_MACRO_FUNCTION_TYPE_SCALAR, "total_levels",
      {{"fields", NO_DEFAULT, nullptr}, {"subtotals", FALSE_DEFAULT, nullptr}, {"grand_totals", FALSE_DEFAULT, nullptr}},
@@ -498,7 +500,8 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
                 subtotals := subtotals, grand_totals := grand_totals, column_values := resolve_column_values(columns, column_values),
                 column_subtotals := column_subtotals, column_grand_totals := column_grand_totals)
         END,
-        rows, sort, value_names := values_axis = 'rows' AND length(values) > 0)
+        -- (NULL and blank sort expressions are ignored)
+        rows, list_filter(coalesce(sort, []), lambda s: trim(s) != ''), value_names := values_axis = 'rows' AND length(values) > 0)
     )"},
     {DUCKDB_V2_MACRO_FUNCTION_TYPE_TABLE, "pivot_table",
      {{"table_names", NO_DEFAULT, nullptr}, {"values", NO_DEFAULT, nullptr}, {"rows", NO_DEFAULT, nullptr}, {"columns", NO_DEFAULT, nullptr}, {"filters", NO_DEFAULT, nullptr}, {"values_axis", VARCHAR_DEFAULT, "columns"}, {"sort", EMPTY_LIST_DEFAULT, nullptr}, {"subtotals", FALSE_DEFAULT, nullptr}, {"grand_totals", FALSE_DEFAULT, nullptr}, {"column_values", NULL_DEFAULT, nullptr}, {"column_subtotals", FALSE_DEFAULT, nullptr}, {"column_grand_totals", FALSE_DEFAULT, nullptr}},
