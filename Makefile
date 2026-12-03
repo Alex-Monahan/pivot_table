@@ -30,3 +30,7 @@ test_release: test_extension_release
 
 clean: clean_build clean_cmake
 clean_all: clean clean_configure
+
+# Cross-check pivot_table (including all row and column totals) against plain GROUP BY queries
+verify_totals: debug
+	$(PYTHON_VENV_BIN) test/python/verify_totals.py build/debug/$(EXTENSION_NAME).duckdb_extension

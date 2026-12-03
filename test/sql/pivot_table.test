@@ -83,9 +83,9 @@ Catalog Error: Table with name zzzzz does not exist!
 # Validate that the most complex non-columns query will run across all combinations of values_axis, subtotals, and grand_totals
 foreach values_axis rows columns
 
-loop subtotals 0 1
+loop subtotals 0 2
 
-loop grand_totals 0 1
+loop grand_totals 0 2
 
 # skipif and onlyif evaluate each expression separately, not in combination with one another. 
 # (So I can't exclude invalid pivot table parameter combinations)
@@ -1984,8 +1984,8 @@ FROM pivot_table(['my_table', 'my_table_with_nulls'], ['sum(col1)', 'max(col1)']
 ----
 0	NULL	max(col1)	0.0	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL
 0	NULL	sum(col1)	0.0	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL
-0	0.0	max(col1)	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL
-0	0.0	sum(col1)	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL
+0	0.0	max(col1)	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	0.0
+0	0.0	sum(col1)	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	0.0
 0	1.0	max(col1)	NULL	1.0	10.0	2.0	3.0	4.0	5.0	6.0	7.0	8.0	9.0	NULL	0.0	1.0	10.0	2.0	3.0	4.0	5.0	6.0	NULL	8.0	9.0	0.0	1.0	10.0	2.0	NULL	4.0	5.0	6.0	7.0	8.0	9.0	0.0	1.0	10.0	2.0	3.0	4.0	5.0	6.0	7.0	8.0	NULL	0.0	1.0	10.0	2.0	3.0	4.0	NULL	6.0	7.0	8.0	9.0	NULL
 0	1.0	sum(col1)	NULL	2.0	20.0	4.0	6.0	8.0	10.0	12.0	14.0	16.0	18.0	NULL	0.0	2.0	20.0	4.0	6.0	8.0	10.0	12.0	NULL	16.0	18.0	0.0	2.0	20.0	4.0	NULL	8.0	10.0	12.0	14.0	16.0	18.0	0.0	2.0	20.0	4.0	6.0	8.0	10.0	12.0	14.0	16.0	NULL	0.0	2.0	20.0	4.0	6.0	8.0	NULL	12.0	14.0	16.0	18.0	NULL
 1	1.0	max(col1)	0.0	1.0	10.0	2.0	3.0	4.0	5.0	NULL	7.0	8.0	9.0	NULL	0.0	1.0	10.0	NULL	3.0	4.0	5.0	6.0	7.0	8.0	9.0	0.0	1.0	10.0	2.0	3.0	4.0	5.0	6.0	7.0	NULL	9.0	0.0	1.0	10.0	2.0	3.0	NULL	5.0	6.0	7.0	8.0	9.0	0.0	1.0	NULL	2.0	3.0	4.0	5.0	6.0	7.0	8.0	9.0	NULL
@@ -2687,12 +2687,12 @@ FROM pivot_table(['my_table', 'my_table_with_nulls'], ['sum(col1)', 'max(col1)']
 ----
 0	NULL	max(col1)	0.0	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL
 0	NULL	sum(col1)	0.0	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL
-0	0	max(col1)	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL
-0	0	sum(col1)	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL
+0	0	max(col1)	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	0
+0	0	sum(col1)	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	0
 0	1	max(col1)	NULL	1.0	10.0	2.0	3.0	4.0	5.0	6.0	7.0	8.0	9.0	NULL	0.0	1.0	10.0	2.0	3.0	4.0	5.0	6.0	NULL	8.0	9.0	0.0	1.0	10.0	2.0	NULL	4.0	5.0	6.0	7.0	8.0	9.0	0.0	1.0	10.0	2.0	3.0	4.0	5.0	6.0	7.0	8.0	NULL	0.0	1.0	10.0	2.0	3.0	4.0	NULL	6.0	7.0	8.0	9.0	NULL
 0	1	sum(col1)	NULL	2.0	20.0	4.0	6.0	8.0	10.0	12.0	14.0	16.0	18.0	NULL	0.0	2.0	20.0	4.0	6.0	8.0	10.0	12.0	NULL	16.0	18.0	0.0	2.0	20.0	4.0	NULL	8.0	10.0	12.0	14.0	16.0	18.0	0.0	2.0	20.0	4.0	6.0	8.0	10.0	12.0	14.0	16.0	NULL	0.0	2.0	20.0	4.0	6.0	8.0	NULL	12.0	14.0	16.0	18.0	NULL
-0	Subtotal	max(col1)	0.0	1.0	10.0	2.0	3.0	4.0	5.0	6.0	7.0	8.0	9.0	NULL	0.0	1.0	10.0	2.0	3.0	4.0	5.0	6.0	NULL	8.0	9.0	0.0	1.0	10.0	2.0	NULL	4.0	5.0	6.0	7.0	8.0	9.0	0.0	1.0	10.0	2.0	3.0	4.0	5.0	6.0	7.0	8.0	NULL	0.0	1.0	10.0	2.0	3.0	4.0	NULL	6.0	7.0	8.0	9.0	NULL
-0	Subtotal	sum(col1)	0.0	2.0	20.0	4.0	6.0	8.0	10.0	12.0	14.0	16.0	18.0	NULL	0.0	2.0	20.0	4.0	6.0	8.0	10.0	12.0	NULL	16.0	18.0	0.0	2.0	20.0	4.0	NULL	8.0	10.0	12.0	14.0	16.0	18.0	0.0	2.0	20.0	4.0	6.0	8.0	10.0	12.0	14.0	16.0	NULL	0.0	2.0	20.0	4.0	6.0	8.0	NULL	12.0	14.0	16.0	18.0	NULL
+0	Subtotal	max(col1)	0.0	1.0	10.0	2.0	3.0	4.0	5.0	6.0	7.0	8.0	9.0	NULL	0.0	1.0	10.0	2.0	3.0	4.0	5.0	6.0	NULL	8.0	9.0	0.0	1.0	10.0	2.0	NULL	4.0	5.0	6.0	7.0	8.0	9.0	0.0	1.0	10.0	2.0	3.0	4.0	5.0	6.0	7.0	8.0	NULL	0.0	1.0	10.0	2.0	3.0	4.0	NULL	6.0	7.0	8.0	9.0	0.0
+0	Subtotal	sum(col1)	0.0	2.0	20.0	4.0	6.0	8.0	10.0	12.0	14.0	16.0	18.0	NULL	0.0	2.0	20.0	4.0	6.0	8.0	10.0	12.0	NULL	16.0	18.0	0.0	2.0	20.0	4.0	NULL	8.0	10.0	12.0	14.0	16.0	18.0	0.0	2.0	20.0	4.0	6.0	8.0	10.0	12.0	14.0	16.0	NULL	0.0	2.0	20.0	4.0	6.0	8.0	NULL	12.0	14.0	16.0	18.0	0.0
 1	1	max(col1)	0.0	1.0	10.0	2.0	3.0	4.0	5.0	NULL	7.0	8.0	9.0	NULL	0.0	1.0	10.0	NULL	3.0	4.0	5.0	6.0	7.0	8.0	9.0	0.0	1.0	10.0	2.0	3.0	4.0	5.0	6.0	7.0	NULL	9.0	0.0	1.0	10.0	2.0	3.0	NULL	5.0	6.0	7.0	8.0	9.0	0.0	1.0	NULL	2.0	3.0	4.0	5.0	6.0	7.0	8.0	9.0	NULL
 1	1	sum(col1)	0.0	2.0	20.0	4.0	6.0	8.0	10.0	NULL	14.0	16.0	18.0	NULL	0.0	2.0	20.0	NULL	6.0	8.0	10.0	12.0	14.0	16.0	18.0	0.0	2.0	20.0	4.0	6.0	8.0	10.0	12.0	14.0	NULL	18.0	0.0	2.0	20.0	4.0	6.0	NULL	10.0	12.0	14.0	16.0	18.0	0.0	2.0	NULL	4.0	6.0	8.0	10.0	12.0	14.0	16.0	18.0	NULL
 1	Subtotal	max(col1)	0.0	1.0	10.0	2.0	3.0	4.0	5.0	NULL	7.0	8.0	9.0	NULL	0.0	1.0	10.0	NULL	3.0	4.0	5.0	6.0	7.0	8.0	9.0	0.0	1.0	10.0	2.0	3.0	4.0	5.0	6.0	7.0	NULL	9.0	0.0	1.0	10.0	2.0	3.0	NULL	5.0	6.0	7.0	8.0	9.0	0.0	1.0	NULL	2.0	3.0	4.0	5.0	6.0	7.0	8.0	9.0	NULL
@@ -2706,14 +2706,14 @@ FROM pivot_table(['my_table', 'my_table_with_nulls'], ['sum(col1)', 'max(col1)']
 ----
 0	NULL	max(col1)	0.0	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL
 0	NULL	sum(col1)	0.0	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL
-0	0	max(col1)	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL
-0	0	sum(col1)	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL
+0	0	max(col1)	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	0
+0	0	sum(col1)	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	0
 0	1	max(col1)	NULL	1.0	10.0	2.0	3.0	4.0	5.0	6.0	7.0	8.0	9.0	NULL	0.0	1.0	10.0	2.0	3.0	4.0	5.0	6.0	NULL	8.0	9.0	0.0	1.0	10.0	2.0	NULL	4.0	5.0	6.0	7.0	8.0	9.0	0.0	1.0	10.0	2.0	3.0	4.0	5.0	6.0	7.0	8.0	NULL	0.0	1.0	10.0	2.0	3.0	4.0	NULL	6.0	7.0	8.0	9.0	NULL
 0	1	sum(col1)	NULL	2.0	20.0	4.0	6.0	8.0	10.0	12.0	14.0	16.0	18.0	NULL	0.0	2.0	20.0	4.0	6.0	8.0	10.0	12.0	NULL	16.0	18.0	0.0	2.0	20.0	4.0	NULL	8.0	10.0	12.0	14.0	16.0	18.0	0.0	2.0	20.0	4.0	6.0	8.0	10.0	12.0	14.0	16.0	NULL	0.0	2.0	20.0	4.0	6.0	8.0	NULL	12.0	14.0	16.0	18.0	NULL
 1	1	max(col1)	0.0	1.0	10.0	2.0	3.0	4.0	5.0	NULL	7.0	8.0	9.0	NULL	0.0	1.0	10.0	NULL	3.0	4.0	5.0	6.0	7.0	8.0	9.0	0.0	1.0	10.0	2.0	3.0	4.0	5.0	6.0	7.0	NULL	9.0	0.0	1.0	10.0	2.0	3.0	NULL	5.0	6.0	7.0	8.0	9.0	0.0	1.0	NULL	2.0	3.0	4.0	5.0	6.0	7.0	8.0	9.0	NULL
 1	1	sum(col1)	0.0	2.0	20.0	4.0	6.0	8.0	10.0	NULL	14.0	16.0	18.0	NULL	0.0	2.0	20.0	NULL	6.0	8.0	10.0	12.0	14.0	16.0	18.0	0.0	2.0	20.0	4.0	6.0	8.0	10.0	12.0	14.0	NULL	18.0	0.0	2.0	20.0	4.0	6.0	NULL	10.0	12.0	14.0	16.0	18.0	0.0	2.0	NULL	4.0	6.0	8.0	10.0	12.0	14.0	16.0	18.0	NULL
-Grand Total	Grand Total	max(col1)	0.0	1.0	10.0	2.0	3.0	4.0	5.0	6.0	7.0	8.0	9.0	NULL	0.0	1.0	10.0	2.0	3.0	4.0	5.0	6.0	7.0	8.0	9.0	0.0	1.0	10.0	2.0	3.0	4.0	5.0	6.0	7.0	8.0	9.0	0.0	1.0	10.0	2.0	3.0	4.0	5.0	6.0	7.0	8.0	9.0	0.0	1.0	10.0	2.0	3.0	4.0	5.0	6.0	7.0	8.0	9.0	NULL
-Grand Total	Grand Total	sum(col1)	0.0	4.0	40.0	8.0	12.0	16.0	20.0	12.0	28.0	32.0	36.0	NULL	0.0	4.0	40.0	4.0	12.0	16.0	20.0	24.0	14.0	32.0	36.0	0.0	4.0	40.0	8.0	6.0	16.0	20.0	24.0	28.0	16.0	36.0	0.0	4.0	40.0	8.0	12.0	8.0	20.0	24.0	28.0	32.0	18.0	0.0	4.0	20.0	8.0	12.0	16.0	10.0	24.0	28.0	32.0	36.0	NULL
+Grand Total	Grand Total	max(col1)	0.0	1.0	10.0	2.0	3.0	4.0	5.0	6.0	7.0	8.0	9.0	NULL	0.0	1.0	10.0	2.0	3.0	4.0	5.0	6.0	7.0	8.0	9.0	0.0	1.0	10.0	2.0	3.0	4.0	5.0	6.0	7.0	8.0	9.0	0.0	1.0	10.0	2.0	3.0	4.0	5.0	6.0	7.0	8.0	9.0	0.0	1.0	10.0	2.0	3.0	4.0	5.0	6.0	7.0	8.0	9.0	0.0
+Grand Total	Grand Total	sum(col1)	0.0	4.0	40.0	8.0	12.0	16.0	20.0	12.0	28.0	32.0	36.0	NULL	0.0	4.0	40.0	4.0	12.0	16.0	20.0	24.0	14.0	32.0	36.0	0.0	4.0	40.0	8.0	6.0	16.0	20.0	24.0	28.0	16.0	36.0	0.0	4.0	40.0	8.0	12.0	8.0	20.0	24.0	28.0	32.0	18.0	0.0	4.0	20.0	8.0	12.0	16.0	10.0	24.0	28.0	32.0	36.0	0.0
 
 statement ok
 SET VARIABLE pivot_table_column_values = pivot_table_column_values(['my_table', 'my_table_with_nulls'], ['col2', 'col1'], ['col3 = 0 OR col3 = 1', 'col3 IN (0,1)'])
@@ -2723,18 +2723,18 @@ FROM pivot_table(['my_table', 'my_table_with_nulls'], ['sum(col1)', 'max(col1)']
 ----
 0	NULL	max(col1)	0.0	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL
 0	NULL	sum(col1)	0.0	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL
-0	0	max(col1)	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL
-0	0	sum(col1)	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL
+0	0	max(col1)	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	0
+0	0	sum(col1)	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	0
 0	1	max(col1)	NULL	1.0	10.0	2.0	3.0	4.0	5.0	6.0	7.0	8.0	9.0	NULL	0.0	1.0	10.0	2.0	3.0	4.0	5.0	6.0	NULL	8.0	9.0	0.0	1.0	10.0	2.0	NULL	4.0	5.0	6.0	7.0	8.0	9.0	0.0	1.0	10.0	2.0	3.0	4.0	5.0	6.0	7.0	8.0	NULL	0.0	1.0	10.0	2.0	3.0	4.0	NULL	6.0	7.0	8.0	9.0	NULL
 0	1	sum(col1)	NULL	2.0	20.0	4.0	6.0	8.0	10.0	12.0	14.0	16.0	18.0	NULL	0.0	2.0	20.0	4.0	6.0	8.0	10.0	12.0	NULL	16.0	18.0	0.0	2.0	20.0	4.0	NULL	8.0	10.0	12.0	14.0	16.0	18.0	0.0	2.0	20.0	4.0	6.0	8.0	10.0	12.0	14.0	16.0	NULL	0.0	2.0	20.0	4.0	6.0	8.0	NULL	12.0	14.0	16.0	18.0	NULL
-0	Subtotal	max(col1)	0.0	1.0	10.0	2.0	3.0	4.0	5.0	6.0	7.0	8.0	9.0	NULL	0.0	1.0	10.0	2.0	3.0	4.0	5.0	6.0	NULL	8.0	9.0	0.0	1.0	10.0	2.0	NULL	4.0	5.0	6.0	7.0	8.0	9.0	0.0	1.0	10.0	2.0	3.0	4.0	5.0	6.0	7.0	8.0	NULL	0.0	1.0	10.0	2.0	3.0	4.0	NULL	6.0	7.0	8.0	9.0	NULL
-0	Subtotal	sum(col1)	0.0	2.0	20.0	4.0	6.0	8.0	10.0	12.0	14.0	16.0	18.0	NULL	0.0	2.0	20.0	4.0	6.0	8.0	10.0	12.0	NULL	16.0	18.0	0.0	2.0	20.0	4.0	NULL	8.0	10.0	12.0	14.0	16.0	18.0	0.0	2.0	20.0	4.0	6.0	8.0	10.0	12.0	14.0	16.0	NULL	0.0	2.0	20.0	4.0	6.0	8.0	NULL	12.0	14.0	16.0	18.0	NULL
+0	Subtotal	max(col1)	0.0	1.0	10.0	2.0	3.0	4.0	5.0	6.0	7.0	8.0	9.0	NULL	0.0	1.0	10.0	2.0	3.0	4.0	5.0	6.0	NULL	8.0	9.0	0.0	1.0	10.0	2.0	NULL	4.0	5.0	6.0	7.0	8.0	9.0	0.0	1.0	10.0	2.0	3.0	4.0	5.0	6.0	7.0	8.0	NULL	0.0	1.0	10.0	2.0	3.0	4.0	NULL	6.0	7.0	8.0	9.0	0.0
+0	Subtotal	sum(col1)	0.0	2.0	20.0	4.0	6.0	8.0	10.0	12.0	14.0	16.0	18.0	NULL	0.0	2.0	20.0	4.0	6.0	8.0	10.0	12.0	NULL	16.0	18.0	0.0	2.0	20.0	4.0	NULL	8.0	10.0	12.0	14.0	16.0	18.0	0.0	2.0	20.0	4.0	6.0	8.0	10.0	12.0	14.0	16.0	NULL	0.0	2.0	20.0	4.0	6.0	8.0	NULL	12.0	14.0	16.0	18.0	0.0
 1	1	max(col1)	0.0	1.0	10.0	2.0	3.0	4.0	5.0	NULL	7.0	8.0	9.0	NULL	0.0	1.0	10.0	NULL	3.0	4.0	5.0	6.0	7.0	8.0	9.0	0.0	1.0	10.0	2.0	3.0	4.0	5.0	6.0	7.0	NULL	9.0	0.0	1.0	10.0	2.0	3.0	NULL	5.0	6.0	7.0	8.0	9.0	0.0	1.0	NULL	2.0	3.0	4.0	5.0	6.0	7.0	8.0	9.0	NULL
 1	1	sum(col1)	0.0	2.0	20.0	4.0	6.0	8.0	10.0	NULL	14.0	16.0	18.0	NULL	0.0	2.0	20.0	NULL	6.0	8.0	10.0	12.0	14.0	16.0	18.0	0.0	2.0	20.0	4.0	6.0	8.0	10.0	12.0	14.0	NULL	18.0	0.0	2.0	20.0	4.0	6.0	NULL	10.0	12.0	14.0	16.0	18.0	0.0	2.0	NULL	4.0	6.0	8.0	10.0	12.0	14.0	16.0	18.0	NULL
 1	Subtotal	max(col1)	0.0	1.0	10.0	2.0	3.0	4.0	5.0	NULL	7.0	8.0	9.0	NULL	0.0	1.0	10.0	NULL	3.0	4.0	5.0	6.0	7.0	8.0	9.0	0.0	1.0	10.0	2.0	3.0	4.0	5.0	6.0	7.0	NULL	9.0	0.0	1.0	10.0	2.0	3.0	NULL	5.0	6.0	7.0	8.0	9.0	0.0	1.0	NULL	2.0	3.0	4.0	5.0	6.0	7.0	8.0	9.0	NULL
 1	Subtotal	sum(col1)	0.0	2.0	20.0	4.0	6.0	8.0	10.0	NULL	14.0	16.0	18.0	NULL	0.0	2.0	20.0	NULL	6.0	8.0	10.0	12.0	14.0	16.0	18.0	0.0	2.0	20.0	4.0	6.0	8.0	10.0	12.0	14.0	NULL	18.0	0.0	2.0	20.0	4.0	6.0	NULL	10.0	12.0	14.0	16.0	18.0	0.0	2.0	NULL	4.0	6.0	8.0	10.0	12.0	14.0	16.0	18.0	NULL
-Grand Total	Grand Total	max(col1)	0.0	1.0	10.0	2.0	3.0	4.0	5.0	6.0	7.0	8.0	9.0	NULL	0.0	1.0	10.0	2.0	3.0	4.0	5.0	6.0	7.0	8.0	9.0	0.0	1.0	10.0	2.0	3.0	4.0	5.0	6.0	7.0	8.0	9.0	0.0	1.0	10.0	2.0	3.0	4.0	5.0	6.0	7.0	8.0	9.0	0.0	1.0	10.0	2.0	3.0	4.0	5.0	6.0	7.0	8.0	9.0	NULL
-Grand Total	Grand Total	sum(col1)	0.0	4.0	40.0	8.0	12.0	16.0	20.0	12.0	28.0	32.0	36.0	NULL	0.0	4.0	40.0	4.0	12.0	16.0	20.0	24.0	14.0	32.0	36.0	0.0	4.0	40.0	8.0	6.0	16.0	20.0	24.0	28.0	16.0	36.0	0.0	4.0	40.0	8.0	12.0	8.0	20.0	24.0	28.0	32.0	18.0	0.0	4.0	20.0	8.0	12.0	16.0	10.0	24.0	28.0	32.0	36.0	NULL
+Grand Total	Grand Total	max(col1)	0.0	1.0	10.0	2.0	3.0	4.0	5.0	6.0	7.0	8.0	9.0	NULL	0.0	1.0	10.0	2.0	3.0	4.0	5.0	6.0	7.0	8.0	9.0	0.0	1.0	10.0	2.0	3.0	4.0	5.0	6.0	7.0	8.0	9.0	0.0	1.0	10.0	2.0	3.0	4.0	5.0	6.0	7.0	8.0	9.0	0.0	1.0	10.0	2.0	3.0	4.0	5.0	6.0	7.0	8.0	9.0	0.0
+Grand Total	Grand Total	sum(col1)	0.0	4.0	40.0	8.0	12.0	16.0	20.0	12.0	28.0	32.0	36.0	NULL	0.0	4.0	40.0	4.0	12.0	16.0	20.0	24.0	14.0	32.0	36.0	0.0	4.0	40.0	8.0	6.0	16.0	20.0	24.0	28.0	16.0	36.0	0.0	4.0	40.0	8.0	12.0	8.0	20.0	24.0	28.0	32.0	18.0	0.0	4.0	20.0	8.0	12.0	16.0	10.0	24.0	28.0	32.0	36.0	0.0
 
 statement ok
 SET VARIABLE pivot_table_column_values = pivot_table_column_values(['cursed_column_names'], ['Country Name'], ['"Country Name" != ''blah'''])
@@ -3227,7 +3227,7 @@ New York City	2020	NULL	0	NULL	0	8772.0	1	NULL	0
 Seattle	2000	NULL	0	NULL	0	NULL	0	564.0	1
 Seattle	2010	NULL	0	NULL	0	NULL	0	608.0	1
 Seattle	2020	NULL	0	NULL	0	NULL	0	738.0	1
-Grand Total	Grand Total	NULL	0	NULL	0	NULL	0	NULL	0
+Grand Total	Grand Total	-3.0	3	3228.0	3	24962.0	3	1910.0	3
 
 statement ok
 SET VARIABLE pivot_table_column_values = pivot_table_column_values(['cursed_column_names'], ['Country Name', "City's Name"], ['"Country Name" != ''blah''', '"Country Name" != ''blah2'''])
@@ -3251,7 +3251,7 @@ Seattle	2000	NULL	0	NULL	0	NULL	0	564.0	1
 Seattle	2010	NULL	0	NULL	0	NULL	0	608.0	1
 Seattle	2020	NULL	0	NULL	0	NULL	0	738.0	1
 Seattle	Subtotal	NULL	0	NULL	0	NULL	0	1910.0	3
-Grand Total	Grand Total	NULL	0	NULL	0	NULL	0	NULL	0
+Grand Total	Grand Total	-3.0	3	3228.0	3	24962.0	3	1910.0	3
 
 statement ok
 SET VARIABLE pivot_table_column_values = pivot_table_column_values(['cursed_column_names'], ['Country Name', "City's Name"], ['"Country Name" != ''blah''', '"Country Name" != ''blah2'''])
@@ -3322,8 +3322,8 @@ Seattle	2010	count("Approx. ""Population""")	0.0	0.0	0.0	1.0
 Seattle	2010	sum("Approx. ""Population""")	NULL	NULL	NULL	608.0
 Seattle	2020	count("Approx. ""Population""")	0.0	0.0	0.0	1.0
 Seattle	2020	sum("Approx. ""Population""")	NULL	NULL	NULL	738.0
-Grand Total	Grand Total	count("Approx. ""Population""")	0.0	0.0	0.0	0.0
-Grand Total	Grand Total	sum("Approx. ""Population""")	NULL	NULL	NULL	NULL
+Grand Total	Grand Total	count("Approx. ""Population""")	3.0	3.0	3.0	3.0
+Grand Total	Grand Total	sum("Approx. ""Population""")	-3.0	3228.0	24962.0	1910.0
 
 statement ok
 SET VARIABLE pivot_table_column_values = pivot_table_column_values(['cursed_column_names'], ['Country Name', "City's Name"], ['"Country Name" != ''blah''', '"Country Name" != ''blah2'''])
@@ -3363,8 +3363,8 @@ Seattle	2020	count("Approx. ""Population""")	0.0	0.0	0.0	1.0
 Seattle	2020	sum("Approx. ""Population""")	NULL	NULL	NULL	738.0
 Seattle	Subtotal	count("Approx. ""Population""")	0.0	0.0	0.0	3.0
 Seattle	Subtotal	sum("Approx. ""Population""")	NULL	NULL	NULL	1910.0
-Grand Total	Grand Total	count("Approx. ""Population""")	0.0	0.0	0.0	0.0
-Grand Total	Grand Total	sum("Approx. ""Population""")	NULL	NULL	NULL	NULL
+Grand Total	Grand Total	count("Approx. ""Population""")	3.0	3.0	3.0	3.0
+Grand Total	Grand Total	sum("Approx. ""Population""")	-3.0	3228.0	24962.0	1910.0
 
 
 
@@ -3377,7 +3377,7 @@ SET VARIABLE my_column_values = pivot_table_column_values(['my_table'], ['col2']
 query I
 SELECT getvariable('my_column_values')
 ----
-[0, 1]
+[[0], [1]]
 
 query III
 FROM pivot_table(['my_table'], ['sum(col1)'], ['col3'], ['col2'], [], column_values := getvariable('my_column_values'))
@@ -3386,7 +3386,7 @@ FROM pivot_table(['my_table'], ['sum(col1)'], ['col3'], ['col2'], [], column_val
 1	49	53
 
 query II
-FROM pivot_table(['my_table'], ['sum(col1)'], ['col3'], ['col2'], [], column_values := ['4'])
+FROM pivot_table(['my_table'], ['sum(col1)'], ['col3'], ['col2'], [], column_values := [['4']])
 ----
 0	50
 1	45
@@ -3406,3 +3406,330 @@ FROM pivot_table(['my_table'], ['sum(col1)'], ['col3'], [], [])
 ----
 0	251
 1	245
+
+
+
+# Column subtotals and grand totals (column_subtotals / column_grand_totals)
+# Like Excel: each column subtotal (Ex: 2022_Total) follows the last column of its group, and the Grand Total column is last.
+# All totals are aggregated from the raw data, so non-additive aggregates such as avg() are correct
+# (test/python/verify_totals.py cross-checks every cell of many more combinations against plain GROUP BY queries).
+
+statement ok
+CREATE OR REPLACE TABLE business_metrics (product_line VARCHAR, product VARCHAR, year INTEGER, quarter VARCHAR, revenue INTEGER, cost INTEGER)
+
+statement ok
+INSERT INTO business_metrics VALUES
+    ('Waterfowl watercraft', 'Duck boats', 2022, 'Q1', 100, 100),
+    ('Waterfowl watercraft', 'Duck boats', 2022, 'Q2', 200, 100),
+    ('Waterfowl watercraft', 'Duck boats', 2023, 'Q1', 500, 100),
+    ('Waterfowl watercraft', 'Duck boats', 2023, 'Q2', 600, 100),
+    ('Duck Duds', 'Duck suits', 2022, 'Q1', 10, 10),
+    ('Duck Duds', 'Duck suits', 2022, 'Q2', 20, 10),
+    ('Duck Duds', 'Duck suits', 2023, 'Q1', 50, 10),
+    ('Duck Duds', 'Duck suits', 2023, 'Q2', 60, 10),
+    ('Duck Duds', 'Duck neckties', 2022, 'Q1', 1, 1),
+    ('Duck Duds', 'Duck neckties', 2022, 'Q1', 3, 1),
+    ('Duck Duds', 'Duck neckties', 2022, 'Q2', 2, 1),
+    ('Duck Duds', 'Duck neckties', 2023, 'Q2', 6, 1)
+
+statement ok
+SET VARIABLE pivot_table_column_values = pivot_table_column_values(['business_metrics'], ['year', 'quarter'], [])
+
+# Row and column subtotals and grand totals, values on rows
+# (column names and order)
+query I
+SELECT array_to_string(list(column_name), ' | ') FROM (DESCRIBE FROM pivot_table(['business_metrics'], ['sum(revenue)', 'avg(revenue)'], ['product_line', 'product'], ['year', 'quarter'], [], values_axis := 'rows', subtotals := true, grand_totals := true, column_subtotals := true, column_grand_totals := true))
+----
+product_line | product | value_names | 2022_Q1 | 2022_Q2 | 2022_Total | 2023_Q1 | 2023_Q2 | 2023_Total | Grand Total
+
+query IIIIIIIIII
+FROM pivot_table(['business_metrics'], ['sum(revenue)', 'avg(revenue)'], ['product_line', 'product'], ['year', 'quarter'], [], values_axis := 'rows', subtotals := true, grand_totals := true, column_subtotals := true, column_grand_totals := true)
+----
+Duck Duds	Duck neckties	avg(revenue)	2.0	2.0	2.0	NULL	6.0	6.0	3.0
+Duck Duds	Duck neckties	sum(revenue)	4.0	2.0	6.0	NULL	6.0	6.0	12.0
+Duck Duds	Duck suits	avg(revenue)	10.0	20.0	15.0	50.0	60.0	55.0	35.0
+Duck Duds	Duck suits	sum(revenue)	10.0	20.0	30.0	50.0	60.0	110.0	140.0
+Duck Duds	Subtotal	avg(revenue)	4.666666666666667	11.0	7.2	50.0	33.0	38.666666666666664	19.0
+Duck Duds	Subtotal	sum(revenue)	14.0	22.0	36.0	50.0	66.0	116.0	152.0
+Waterfowl watercraft	Duck boats	avg(revenue)	100.0	200.0	150.0	500.0	600.0	550.0	350.0
+Waterfowl watercraft	Duck boats	sum(revenue)	100.0	200.0	300.0	500.0	600.0	1100.0	1400.0
+Waterfowl watercraft	Subtotal	avg(revenue)	100.0	200.0	150.0	500.0	600.0	550.0	350.0
+Waterfowl watercraft	Subtotal	sum(revenue)	100.0	200.0	300.0	500.0	600.0	1100.0	1400.0
+Grand Total	Grand Total	avg(revenue)	28.5	74.0	48.0	275.0	222.0	243.2	129.33333333333334
+Grand Total	Grand Total	sum(revenue)	114.0	222.0	336.0	550.0	666.0	1216.0	1552.0
+
+statement ok
+SET VARIABLE pivot_table_column_values = pivot_table_column_values(['business_metrics'], ['year', 'quarter'], [])
+
+# Row and column subtotals and grand totals, values on columns
+# (column names and order)
+query I
+SELECT array_to_string(list(column_name), ' | ') FROM (DESCRIBE FROM pivot_table(['business_metrics'], ['sum(revenue)', 'avg(revenue)'], ['product_line', 'product'], ['year', 'quarter'], [], values_axis := 'columns', subtotals := true, grand_totals := true, column_subtotals := true, column_grand_totals := true))
+----
+product_line | product | 2022_Q1_sum(revenue) | 2022_Q1_avg(revenue) | 2022_Q2_sum(revenue) | 2022_Q2_avg(revenue) | 2022_Total_sum(revenue) | 2022_Total_avg(revenue) | 2023_Q1_sum(revenue) | 2023_Q1_avg(revenue) | 2023_Q2_sum(revenue) | 2023_Q2_avg(revenue) | 2023_Total_sum(revenue) | 2023_Total_avg(revenue) | Grand Total_sum(revenue) | Grand Total_avg(revenue)
+
+query IIIIIIIIIIIIIIII
+FROM pivot_table(['business_metrics'], ['sum(revenue)', 'avg(revenue)'], ['product_line', 'product'], ['year', 'quarter'], [], values_axis := 'columns', subtotals := true, grand_totals := true, column_subtotals := true, column_grand_totals := true)
+----
+Duck Duds	Duck neckties	4	2.0	2	2.0	6	2.0	NULL	NULL	6	6.0	6	6.0	12	3.0
+Duck Duds	Duck suits	10	10.0	20	20.0	30	15.0	50	50.0	60	60.0	110	55.0	140	35.0
+Duck Duds	Subtotal	14	4.666666666666667	22	11.0	36	7.2	50	50.0	66	33.0	116	38.666666666666664	152	19.0
+Waterfowl watercraft	Duck boats	100	100.0	200	200.0	300	150.0	500	500.0	600	600.0	1100	550.0	1400	350.0
+Waterfowl watercraft	Subtotal	100	100.0	200	200.0	300	150.0	500	500.0	600	600.0	1100	550.0	1400	350.0
+Grand Total	Grand Total	114	28.5	222	74.0	336	48.0	550	275.0	666	222.0	1216	243.2	1552	129.33333333333334
+
+statement ok
+SET VARIABLE pivot_table_column_values = pivot_table_column_values(['business_metrics'], ['year', 'quarter'], [])
+
+# Column subtotals only
+# (column names and order)
+query I
+SELECT array_to_string(list(column_name), ' | ') FROM (DESCRIBE FROM pivot_table(['business_metrics'], ['avg(revenue)'], ['product_line'], ['year', 'quarter'], [], column_subtotals := true))
+----
+product_line | 2022_Q1 | 2022_Q2 | 2022_Total | 2023_Q1 | 2023_Q2 | 2023_Total
+
+query IIIIIII
+FROM pivot_table(['business_metrics'], ['avg(revenue)'], ['product_line'], ['year', 'quarter'], [], column_subtotals := true)
+----
+Duck Duds	4.666666666666667	11.0	7.2	50.0	33.0	38.666666666666664
+Waterfowl watercraft	100.0	200.0	150.0	500.0	600.0	550.0
+
+statement ok
+SET VARIABLE pivot_table_column_values = pivot_table_column_values(['business_metrics'], ['year', 'quarter'], [])
+
+# Column grand totals only
+# (column names and order)
+query I
+SELECT array_to_string(list(column_name), ' | ') FROM (DESCRIBE FROM pivot_table(['business_metrics'], ['avg(revenue)'], ['product_line'], ['year', 'quarter'], [], column_grand_totals := true))
+----
+product_line | 2022_Q1 | 2022_Q2 | 2023_Q1 | 2023_Q2 | Grand Total
+
+query IIIIII
+FROM pivot_table(['business_metrics'], ['avg(revenue)'], ['product_line'], ['year', 'quarter'], [], column_grand_totals := true)
+----
+Duck Duds	4.666666666666667	11.0	50.0	33.0	19.0
+Waterfowl watercraft	100.0	200.0	500.0	600.0	350.0
+
+statement ok
+SET VARIABLE pivot_table_column_values = pivot_table_column_values(['business_metrics'], ['year', 'quarter'], [])
+
+# Column totals without the rows parameter
+# (column names and order)
+query I
+SELECT array_to_string(list(column_name), ' | ') FROM (DESCRIBE FROM pivot_table(['business_metrics'], ['avg(revenue)'], [], ['year', 'quarter'], [], column_subtotals := true, column_grand_totals := true))
+----
+2022_Q1 | 2022_Q2 | 2022_Total | 2023_Q1 | 2023_Q2 | 2023_Total | Grand Total
+
+query IIIIIII
+FROM pivot_table(['business_metrics'], ['avg(revenue)'], [], ['year', 'quarter'], [], column_subtotals := true, column_grand_totals := true)
+----
+28.5	74.0	48.0	275.0	222.0	243.2	129.33333333333334
+
+statement ok
+SET VARIABLE pivot_table_column_values = pivot_table_column_values(['business_metrics'], ['year', 'quarter'], [])
+
+# Column totals without the values parameter (count(*))
+# (column names and order)
+query I
+SELECT array_to_string(list(column_name), ' | ') FROM (DESCRIBE FROM pivot_table(['business_metrics'], [], ['product_line'], ['year', 'quarter'], [], grand_totals := true, column_subtotals := true, column_grand_totals := true))
+----
+product_line | 2022_Q1 | 2022_Q2 | 2022_Total | 2023_Q1 | 2023_Q2 | 2023_Total | Grand Total
+
+query IIIIIIII
+FROM pivot_table(['business_metrics'], [], ['product_line'], ['year', 'quarter'], [], grand_totals := true, column_subtotals := true, column_grand_totals := true)
+----
+Duck Duds	3	2	5	1	2	3	8
+Waterfowl watercraft	1	1	2	1	1	2	4
+Grand Total	4	3	7	2	3	5	12
+
+statement ok
+SET VARIABLE pivot_table_column_values = pivot_table_column_values(['business_metrics'], ['year'], [])
+
+# A single column field has no column subtotals (like Excel), only a grand total
+# (column names and order)
+query I
+SELECT array_to_string(list(column_name), ' | ') FROM (DESCRIBE FROM pivot_table(['business_metrics'], ['avg(revenue)'], ['product_line'], ['year'], [], column_subtotals := true, column_grand_totals := true))
+----
+product_line | 2022 | 2023 | Grand Total
+
+query IIII
+FROM pivot_table(['business_metrics'], ['avg(revenue)'], ['product_line'], ['year'], [], column_subtotals := true, column_grand_totals := true)
+----
+Duck Duds	7.2	38.666666666666664	19.0
+Waterfowl watercraft	150.0	550.0	350.0
+
+statement ok
+SET VARIABLE pivot_table_column_values = pivot_table_column_values(['business_metrics'], ['product_line', 'year', 'quarter'], ['quarter = ''Q1'''])
+
+# Three column fields: subtotals at each outer level, with a filter
+# (column names and order)
+query I
+SELECT array_to_string(list(column_name), ' | ') FROM (DESCRIBE FROM pivot_table(['business_metrics'], ['sum(revenue)'], [], ['product_line', 'year', 'quarter'], ['quarter = ''Q1'''], column_subtotals := true, column_grand_totals := true))
+----
+Duck Duds_2022_Q1 | Duck Duds_2022_Total | Duck Duds_2023_Q1 | Duck Duds_2023_Total | Duck Duds_Total | Waterfowl watercraft_2022_Q1 | Waterfowl watercraft_2022_Total | Waterfowl watercraft_2023_Q1 | Waterfowl watercraft_2023_Total | Waterfowl watercraft_Total | Grand Total
+
+query IIIIIIIIIII
+FROM pivot_table(['business_metrics'], ['sum(revenue)'], [], ['product_line', 'year', 'quarter'], ['quarter = ''Q1'''], column_subtotals := true, column_grand_totals := true)
+----
+14	14	50	50	64	100	100	500	500	600	664
+
+statement ok
+SET VARIABLE pivot_table_column_values = pivot_table_column_values(['business_metrics'], ['year'], [])
+
+# Values that use the row fields are aggregated from the raw data at the row subtotal and grand total levels
+# (column names and order)
+query I
+SELECT array_to_string(list(column_name), ' | ') FROM (DESCRIBE FROM pivot_table(['business_metrics'], ['count(DISTINCT product)', 'count(*)'], ['product_line', 'product'], ['year'], [], values_axis := 'rows', subtotals := true, grand_totals := true, column_grand_totals := true))
+----
+product_line | product | value_names | 2022 | 2023 | Grand Total
+
+query IIIIII
+FROM pivot_table(['business_metrics'], ['count(DISTINCT product)', 'count(*)'], ['product_line', 'product'], ['year'], [], values_axis := 'rows', subtotals := true, grand_totals := true, column_grand_totals := true)
+----
+Duck Duds	Duck neckties	count(*)	3	1	4
+Duck Duds	Duck neckties	count(DISTINCT product)	1	1	1
+Duck Duds	Duck suits	count(*)	2	2	4
+Duck Duds	Duck suits	count(DISTINCT product)	1	1	1
+Duck Duds	Subtotal	count(*)	5	3	8
+Duck Duds	Subtotal	count(DISTINCT product)	2	2	2
+Waterfowl watercraft	Duck boats	count(*)	2	2	4
+Waterfowl watercraft	Duck boats	count(DISTINCT product)	1	1	1
+Waterfowl watercraft	Subtotal	count(*)	2	2	4
+Waterfowl watercraft	Subtotal	count(DISTINCT product)	1	1	1
+Grand Total	Grand Total	count(*)	7	5	12
+Grand Total	Grand Total	count(DISTINCT product)	3	3	3
+
+statement ok
+SET VARIABLE pivot_table_column_values = pivot_table_column_values(['my_table_with_nulls'], ['col2', 'col4'], [])
+
+# NULLs in column fields get a NULL column (and are included in the totals)
+# (column names and order)
+query I
+SELECT array_to_string(list(column_name), ' | ') FROM (DESCRIBE FROM pivot_table(['my_table_with_nulls'], ['sum(col1)', 'count(col1)'], ['col3'], ['col2', 'col4'], [], values_axis := 'rows', grand_totals := true, column_subtotals := true, column_grand_totals := true))
+----
+col3 | value_names | 0_0 | 0_1 | 0_NULL | 0_Total | 1_1 | 1_Total | 2_1 | 2_Total | 3_1 | 3_Total | 4_1 | 4_Total | NULL_0 | NULL_Total | Grand Total
+
+query IIIIIIIIIIIIIIIII
+FROM pivot_table(['my_table_with_nulls'], ['sum(col1)', 'count(col1)'], ['col3'], ['col2', 'col4'], [], values_axis := 'rows', grand_totals := true, column_subtotals := true, column_grand_totals := true)
+----
+NULL	count(col1)	1	0	0	1	0	0	0	0	0	0	0	0	0	0	1
+NULL	sum(col1)	0	NULL	NULL	0	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	0
+0	count(col1)	0	10	1	11	10	10	10	10	10	10	10	10	1	1	52
+0	sum(col1)	NULL	55	0	55	48	48	52	52	46	46	50	50	0	0	251
+1	count(col1)	0	10	0	10	10	10	10	10	10	10	10	10	0	0	50
+1	sum(col1)	NULL	49	NULL	49	53	53	47	47	51	51	45	45	NULL	NULL	245
+Grand Total	count(col1)	1	20	1	22	20	20	20	20	20	20	20	20	1	1	103
+Grand Total	sum(col1)	0	104	0	104	101	101	99	99	97	97	95	95	0	0	496
+
+statement ok
+SET VARIABLE pivot_table_column_values = pivot_table_column_values(['my_table', 'my_table_with_nulls'], ['col3', 'col2'], ['col1 IS DISTINCT FROM 5'])
+
+# Multiple tables, filters, and a field that is both a row and a column
+# (column names and order)
+query I
+SELECT array_to_string(list(column_name), ' | ') FROM (DESCRIBE FROM pivot_table(['my_table', 'my_table_with_nulls'], ['avg(col1)'], ['col4', 'col3'], ['col3', 'col2'], ['col1 IS DISTINCT FROM 5'], subtotals := true, grand_totals := true, column_subtotals := true, column_grand_totals := true))
+----
+col4 | col3 | 0_0 | 0_1 | 0_2 | 0_3 | 0_4 | 0_NULL | 0_Total | 1_0 | 1_1 | 1_2 | 1_3 | 1_4 | 1_Total | NULL_0 | NULL_Total | Grand Total
+
+query IIIIIIIIIIIIIIIIII
+FROM pivot_table(['my_table', 'my_table_with_nulls'], ['avg(col1)'], ['col4', 'col3'], ['col3', 'col2'], ['col1 IS DISTINCT FROM 5'], subtotals := true, grand_totals := true, column_subtotals := true, column_grand_totals := true)
+----
+NULL	0	0.0	NULL	NULL	NULL	NULL	NULL	0.0	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	0.0
+NULL	Subtotal	0.0	NULL	NULL	NULL	NULL	NULL	0.0	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	0.0
+0	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	0.0	0.0	0.0
+0	0	NULL	NULL	NULL	NULL	NULL	0.0	0.0	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	0.0
+0	Subtotal	NULL	NULL	NULL	NULL	NULL	0.0	0.0	NULL	NULL	NULL	NULL	NULL	NULL	0.0	0.0	0.0
+1	0	5.555555555555555	4.777777777777778	5.222222222222222	4.555555555555555	5.0	NULL	5.021739130434782	NULL	NULL	NULL	NULL	NULL	NULL	NULL	NULL	5.021739130434782
+1	1	NULL	NULL	NULL	NULL	NULL	NULL	NULL	4.888888888888889	5.333333333333333	4.666666666666667	5.111111111111111	4.444444444444445	4.888888888888889	NULL	NULL	4.888888888888889
+1	Subtotal	5.555555555555555	4.777777777777778	5.222222222222222	4.555555555555555	5.0	NULL	5.021739130434782	4.888888888888889	5.333333333333333	4.666666666666667	5.111111111111111	4.444444444444445	4.888888888888889	NULL	NULL	4.956043956043956
+Grand Total	Grand Total	5.2631578947368425	4.777777777777778	5.222222222222222	4.555555555555555	5.0	0.0	4.914893617021277	4.888888888888889	5.333333333333333	4.666666666666667	5.111111111111111	4.444444444444445	4.888888888888889	0.0	0.0	4.875675675675676
+
+statement ok
+SET VARIABLE pivot_table_column_values = pivot_table_column_values(['cursed_column_names'], ['Country Name', 'City''s Name'], [])
+
+# Quotes in column names and values
+# (column names and order)
+query I
+SELECT array_to_string(list(column_name), ' | ') FROM (DESCRIBE FROM pivot_table(['cursed_column_names'], ['sum("Approx. ""Population""")', 'avg("Approx. ""Population""")'], ['The "''Year''"'], ['Country Name', 'City''s Name'], [], values_axis := 'rows', grand_totals := true, column_subtotals := true, column_grand_totals := true))
+----
+The "'Year'" | value_names | Across the "'world'"_ "Funky's town"  | Across the "'world'"_Total | NL_Amsterdam | NL_Total | US_New York City | US_Seattle | US_Total | Grand Total
+
+query IIIIIIIIII
+FROM pivot_table(['cursed_column_names'], ['sum("Approx. ""Population""")', 'avg("Approx. ""Population""")'], ['The "''Year''"'], ['Country Name', 'City''s Name'], [], values_axis := 'rows', grand_totals := true, column_subtotals := true, column_grand_totals := true)
+----
+2000	avg("Approx. ""Population""")	0.0	0.0	1005.0	1005.0	8015.0	564.0	4289.5	2396.0
+2000	sum("Approx. ""Population""")	0.0	0.0	1005.0	1005.0	8015.0	564.0	8579.0	9584.0
+2010	avg("Approx. ""Population""")	-1.0	-1.0	1065.0	1065.0	8175.0	608.0	4391.5	2461.75
+2010	sum("Approx. ""Population""")	-1.0	-1.0	1065.0	1065.0	8175.0	608.0	8783.0	9847.0
+2020	avg("Approx. ""Population""")	-2.0	-2.0	1158.0	1158.0	8772.0	738.0	4755.0	2666.5
+2020	sum("Approx. ""Population""")	-2.0	-2.0	1158.0	1158.0	8772.0	738.0	9510.0	10666.0
+Grand Total	avg("Approx. ""Population""")	-1.0	-1.0	1076.0	1076.0	8320.666666666666	636.6666666666666	4478.666666666667	2508.0833333333335
+Grand Total	sum("Approx. ""Population""")	-3.0	-3.0	3228.0	3228.0	24962.0	1910.0	26872.0	30097.0
+
+statement ok
+SET VARIABLE pivot_table_column_values = pivot_table_column_values(['business_metrics'], ['year', 'quarter'], [])
+
+# Averages: Duck Duds 2022_Total is the avg of its 5 raw 2022 rows (36 / 5 = 7.2), not the average of the Q1 and Q2 averages ((14/3 + 11) / 2)
+query II
+SELECT "2022_Total", "Grand Total" FROM pivot_table(['business_metrics'], ['avg(revenue)'], ['product_line'], ['year', 'quarter'], [], grand_totals := true, column_subtotals := true, column_grand_totals := true) WHERE product_line = 'Duck Duds'
+----
+7.2	19.0
+
+# Averages: the column subtotal equals the average of the raw data, and differs from the average of the averages
+query II
+SELECT "2022_Total" = (SELECT avg(revenue) FROM business_metrics WHERE product_line = 'Duck Duds' AND year = 2022), "2022_Total" != ("2022_Q1" + "2022_Q2") / 2 FROM pivot_table(['business_metrics'], ['avg(revenue)'], ['product_line'], ['year', 'quarter'], [], column_subtotals := true) WHERE product_line = 'Duck Duds'
+----
+true	true
+
+# Averages: the corner cell (row grand total x column grand total) is the average of all the raw data
+query I
+SELECT "Grand Total" = (SELECT avg(revenue) FROM business_metrics) FROM pivot_table(['business_metrics'], ['avg(revenue)'], ['product_line'], ['year', 'quarter'], [], grand_totals := true, column_grand_totals := true) WHERE product_line = 'Grand Total'
+----
+true
+
+# Averages: a row subtotal x column subtotal cell is the average of the raw data in both groups
+query I
+SELECT "2023_Total" = (SELECT avg(revenue) FROM business_metrics WHERE product_line = 'Duck Duds' AND year = 2023) FROM pivot_table(['business_metrics'], ['avg(revenue)'], ['product_line', 'product'], ['year', 'quarter'], [], subtotals := true, column_subtotals := true) WHERE product_line = 'Duck Duds' AND product = 'Subtotal'
+----
+true
+
+# Column totals do not apply without the columns parameter
+query II
+FROM pivot_table(['business_metrics'], ['avg(revenue)'], ['product_line'], [], [], grand_totals := true, column_subtotals := true, column_grand_totals := true)
+----
+Duck Duds	19.0
+Waterfowl watercraft	350.0
+Grand Total	129.33333333333334
+
+# pivot_table_show_sql includes the column totals
+query I
+SELECT sql_string LIKE '%2022_Total%' AND sql_string LIKE '%Grand Total%' FROM pivot_table_show_sql(['business_metrics'], ['avg(revenue)'], ['product_line'], ['year', 'quarter'], [], column_subtotals := true, column_grand_totals := true)
+----
+true
+
+# Every combination of row and column totals runs, across both values axes
+statement ok
+SET VARIABLE pivot_table_column_values = pivot_table_column_values(['business_metrics'], ['year', 'quarter'], [])
+
+foreach values_axis rows columns
+
+loop subtotals 0 2
+
+loop grand_totals 0 2
+
+loop column_subtotals 0 2
+
+loop column_grand_totals 0 2
+
+statement ok
+FROM pivot_table(['business_metrics'], ['sum(revenue)', 'avg(cost)'], ['product_line', 'product'], ['year', 'quarter'], [], values_axis := '${values_axis}', subtotals := ${subtotals}::BOOLEAN, grand_totals := ${grand_totals}::BOOLEAN, column_subtotals := ${column_subtotals}::BOOLEAN, column_grand_totals := ${column_grand_totals}::BOOLEAN);
+
+endloop
+
+endloop
+
+endloop
+
+endloop
+
+endloop

@@ -86,55 +86,54 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
         ELSE list_reduce(dq_list(my_list), lambda x, y: x || separator || y)
         END
     )"},
-    {DUCKDB_V2_MACRO_FUNCTION_TYPE_SCALAR, "totals_list",
-     {{"rows", NO_DEFAULT, nullptr}, {"subtotals", TRUE_DEFAULT, nullptr}, {"grand_totals", TRUE_DEFAULT, nullptr}},
-     R"( 
-    -- Return a list of expressions that will be used in a "SELECT * REPLACE(" clause
-    -- in order to enable subtotals and/or grand totals.
-    -- This will be used to hardcode all values within specific columns into a single string
-    -- so that when an aggregation is applied, it aggregates across the subtotal or grand_total level of granularity
-    -- An example output would be: ['zzzSubtotal' as "subcat", 'zzzGrand Total' as "subcat", 'zzzGrand Total' as "category"]
-    -- The zzz's are used to force the subtotals and grand totals to be placed at the bottom of the raw data when sorting
-    [
-        CASE WHEN i = length(rows) - 1 THEN 
-            nq_concat(
-                list_transform(
-                    rows[:-(i+1):-1],
-                    lambda j: '''zzzGrand Total'' as ' || dq(j)
-                ),
-                ', '
-            )
-        ELSE 
-            nq_concat(
-                list_transform(
-                    rows[:-(i+1):-1],
-                    lambda j: '''zzzSubtotal'' as ' || dq(j)
-                ),
-                ', '
-            )
+    {DUCKDB_V2_MACRO_FUNCTION_TYPE_SCALAR, "total_levels",
+     {{"fields", NO_DEFAULT, nullptr}, {"subtotals", FALSE_DEFAULT, nullptr}, {"grand_totals", FALSE_DEFAULT, nullptr}},
+     R"(
+        -- The levels of detail at which a list of fields (the rows or the columns parameter) is aggregated,
+        -- as the number of leading fields kept: length(fields) is the full detail, 1 to length(fields) - 1 are
+        -- subtotals (like Excel, there is no subtotal of the innermost field), and 0 is the grand total.
+        CASE WHEN length(fields) = 0 THEN [0]::BIGINT[]
+        ELSE [length(fields)]
+            || CASE WHEN subtotals THEN range(length(fields) - 1, 0, -1) ELSE []::BIGINT[] END
+            || CASE WHEN grand_totals THEN [0] ELSE []::BIGINT[] END
         END
-        for i in range(
-            CASE WHEN subtotals THEN 0 ELSE length(rows) - 1 END, /* If no subtotals, only do the all-columns case  */
-            CASE WHEN grand_totals THEN length(rows) ELSE length(rows) - 1 END) /* If no grand_totals, we don't do all rows, we do rows-1 (there is no subtotal on first "row" parameter element)*/
-    ]
     )"},
-    {DUCKDB_V2_MACRO_FUNCTION_TYPE_SCALAR, "replace_zzz",
-     {{"rows", NO_DEFAULT, nullptr}, {"extra_cols", NO_DEFAULT, nullptr}},
-     R"( 
-        -- After sorting, remove the zzz's that forced subtotals and grand totals to the bottom
-        'SELECT 
-            replace(
-                replace(
-                    COLUMNS(lambda c: list_contains(['|| sq_concat(rows, ', ') ||', ' || 
-                        sq_concat(extra_cols, ', ')|| '], c))::varchar,
-                    ''zzzSubtotal'',
-                    ''Subtotal''
-                    ),
-                ''zzzGrand Total'',
-                ''Grand Total''),
-            columns(lambda c: NOT list_contains(['||sq_concat(rows, ', ')||'], c) AND c NOT IN (' || 
-                sq_concat(extra_cols, ', ') ||'))
-        '
+    {DUCKDB_V2_MACRO_FUNCTION_TYPE_SCALAR, "row_label_sql",
+     {{"rows", NO_DEFAULT, nullptr}, {"level", NO_DEFAULT, nullptr}, {"row_totals", FALSE_DEFAULT, nullptr}},
+     R"(
+        -- The SELECT expressions for the row labels at a level from total_levels, named __pivot_row_1, __pivot_row_2, ...
+        -- Labels are computed next to the data rather than by overwriting the row fields, so that values that use
+        -- the row fields (Ex: count(DISTINCT product)) still see the raw data at the subtotal and grand total levels.
+        -- When totals are in use, all labels are VARCHAR, and the zzz's force the subtotals and grand totals to be
+        -- sorted after the other values (they are removed by row_labels_select).
+        -- Returns NULL if there are no rows.
+        nq_concat(list_transform(rows, lambda r, i:
+            CASE WHEN i <= level THEN dq(r) || CASE WHEN row_totals THEN '::VARCHAR' ELSE '' END
+                WHEN level = 0 THEN '''zzzGrand Total'''
+                ELSE '''zzzSubtotal'''
+            END || ' AS __pivot_row_' || i
+        ), ', ')
+    )"},
+    {DUCKDB_V2_MACRO_FUNCTION_TYPE_SCALAR, "row_label_columns",
+     {{"rows", NO_DEFAULT, nullptr}},
+     R"(
+        -- The names of the row label columns: ['__pivot_row_1', '__pivot_row_2', ...]
+        list_transform(rows, lambda r, i: '__pivot_row_' || i)
+    )"},
+    {DUCKDB_V2_MACRO_FUNCTION_TYPE_SCALAR, "row_labels_select",
+     {{"rows", NO_DEFAULT, nullptr}, {"row_totals", FALSE_DEFAULT, nullptr}},
+     R"(
+        -- The SELECT clause that renames the row label columns back to the names of the row fields
+        -- (after sorting, so that the zzz's that sorted subtotals and grand totals last can be removed).
+        'SELECT ' || coalesce(
+            nq_concat(list_transform(rows, lambda r, i:
+                CASE WHEN row_totals
+                    THEN 'replace(replace(__pivot_row_' || i || ', ''zzzSubtotal'', ''Subtotal''), ''zzzGrand Total'', ''Grand Total'')'
+                    ELSE '__pivot_row_' || i
+                END || ' AS ' || dq(r)
+            ), ', ') || ', * EXCLUDE (' || nq_concat(row_label_columns(rows), ', ') || ')',
+            '*'
+        )
     )"},
     {DUCKDB_V2_MACRO_FUNCTION_TYPE_SCALAR, "no_columns",
      {{"table_names", NO_DEFAULT, nullptr}, {"values", NO_DEFAULT, nullptr}, {"rows", NO_DEFAULT, nullptr}, {"filters", NO_DEFAULT, nullptr}, {"values_axis", VARCHAR_DEFAULT, "columns"}, {"subtotals", FALSE_DEFAULT, nullptr}, {"grand_totals", FALSE_DEFAULT, nullptr}},
@@ -212,147 +211,145 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
             ELSE 'ALL NULLS FIRST ' 
             END 
     )"},
+    {DUCKDB_V2_MACRO_FUNCTION_TYPE_SCALAR, "pivot_column_value_sql",
+     {{"columns", NO_DEFAULT, nullptr}, {"level", NO_DEFAULT, nullptr}},
+     R"(
+        -- The SQL expression that names the pivoted-out column a row belongs to, at a level from total_levels.
+        -- When pivoting, do not use all combinations of values in the columns parameter,
+        -- only use the combinations that actually exist in the data.
+        -- This is achieved by only pivoting ON one expression (that has all columns concatenated together with _).
+        -- NULLs are named NULL, as in pivot_table_column_values.
+        -- Subtotal levels keep the leading column fields and append _Total (Ex: 2022_Total). Level 0 is Grand Total.
+        CASE WHEN level = 0 THEN '''Grand Total'''
+        ELSE nq_concat(list_transform(dq_list(columns[1:level]), lambda c: 'coalesce(' || c || '::varchar, ''NULL'')'), ' || ''_'' || ')
+            || CASE WHEN level < length(columns) THEN ' || ''_Total''' ELSE '' END
+        END
+    )"},
+    {DUCKDB_V2_MACRO_FUNCTION_TYPE_SCALAR, "pivot_column_names",
+     {{"column_values", NO_DEFAULT, nullptr}, {"column_subtotals", FALSE_DEFAULT, nullptr}, {"column_grand_totals", FALSE_DEFAULT, nullptr}},
+     R"(
+        -- The names of the pivoted-out columns, in display order (they are used as the PIVOT IN list, which sets the order).
+        -- column_values is a sorted list of combinations of column field values (see pivot_table_column_values).
+        -- Like Excel, each column subtotal follows the last combination of its group, and the grand total comes last.
+        -- Ex: ['2022_Q1', '2022_Q2', '2022_Total', '2023_Q1', '2023_Total', 'Grand Total']
+        flatten(list_transform(column_values, lambda v, i:
+            [array_to_string(v, '_')] ||
+            CASE WHEN column_subtotals THEN
+                list_transform(
+                    -- Close each subtotal group (innermost first) when the next combination starts a new group
+                    list_filter(range(length(v) - 1, 0, -1), lambda k: i = length(column_values) OR v[1:k] != column_values[i + 1][1:k]),
+                    lambda k: array_to_string(v[1:k], '_') || '_Total')
+            ELSE []::VARCHAR[] END
+        ))
+        || CASE WHEN column_grand_totals THEN ['Grand Total'] ELSE []::VARCHAR[] END
+    )"},
+    {DUCKDB_V2_MACRO_FUNCTION_TYPE_SCALAR, "pivot_source_sql",
+     {{"table_names", NO_DEFAULT, nullptr}, {"rows", NO_DEFAULT, nullptr}, {"columns", NO_DEFAULT, nullptr}, {"filters", NO_DEFAULT, nullptr}, {"extra_select", NO_DEFAULT, nullptr}, {"subtotals", FALSE_DEFAULT, nullptr}, {"grand_totals", FALSE_DEFAULT, nullptr}, {"column_subtotals", FALSE_DEFAULT, nullptr}, {"column_grand_totals", FALSE_DEFAULT, nullptr}},
+     R"(
+        -- The data to PIVOT. Totals are computed from the raw data, not from other cells, so that every aggregate
+        -- (avg, count(DISTINCT ...), median, ...) is correct at the subtotal and grand total levels.
+        -- To do so, the raw data is stacked once per combination of:
+        --   * a row level (see total_levels): the row labels __pivot_row_1, __pivot_row_2, ... (see row_label_sql)
+        --     keep the leading row fields and name the others Subtotal or Grand Total
+        --   * a column level (see total_levels): the column that each row is pivoted into, __pivot_column
+        --     (see pivot_column_value_sql), is the column subtotal or grand total column
+        -- The raw columns are left untouched, so the values parameter always aggregates the raw data.
+        nq_concat(
+            flatten(list_transform(
+                total_levels(rows, subtotals := subtotals, grand_totals := grand_totals),
+                lambda row_level: list_transform(
+                    total_levels(columns, subtotals := column_subtotals, grand_totals := column_grand_totals),
+                    lambda column_level:
+                    'FROM query_table([' || dq_concat(table_names, ', ') || '])
+                    SELECT *,
+                        1 AS dummy_column' ||
+                        coalesce(',
+                        ' || row_label_sql(rows, row_level, row_totals := (subtotals OR grand_totals) AND length(rows) > 0), '') || ',
+                        ' || pivot_column_value_sql(columns, column_level) || ' AS __pivot_column' || extra_select || '
+
+                    -- FILTERS
+                    ' || coalesce('WHERE 1=1 AND ' || nq_concat(filters, ' AND '), '')
+                )
+            )),
+            '
+            UNION ALL BY NAME
+            '
+        )
+    )"},
     {DUCKDB_V2_MACRO_FUNCTION_TYPE_SCALAR, "columns_values_axis_columns",
-     {{"table_names", NO_DEFAULT, nullptr}, {"values", NO_DEFAULT, nullptr}, {"rows", NO_DEFAULT, nullptr}, {"columns", NO_DEFAULT, nullptr}, {"filters", NO_DEFAULT, nullptr}, {"values_axis", VARCHAR_DEFAULT, "columns"}, {"subtotals", FALSE_DEFAULT, nullptr}, {"grand_totals", FALSE_DEFAULT, nullptr}, {"column_values", NULL_DEFAULT, nullptr}},
-     R"( 
+     {{"table_names", NO_DEFAULT, nullptr}, {"values", NO_DEFAULT, nullptr}, {"rows", NO_DEFAULT, nullptr}, {"columns", NO_DEFAULT, nullptr}, {"filters", NO_DEFAULT, nullptr}, {"values_axis", VARCHAR_DEFAULT, "columns"}, {"subtotals", FALSE_DEFAULT, nullptr}, {"grand_totals", FALSE_DEFAULT, nullptr}, {"column_values", NULL_DEFAULT, nullptr}, {"column_subtotals", FALSE_DEFAULT, nullptr}, {"column_grand_totals", FALSE_DEFAULT, nullptr}},
+     R"(
         -- If columns are being pivoted outward (the columns parameter is in use), and the values_axis is columns, use a PIVOT statement.
         -- The PIVOT is wrapped in a CTE so that subtotal/grand_total indicators can be renamed to friendly names (without zzz)
         -- after having been sorted correctly.
         'WITH raw_pivot AS (
             PIVOT (
-                '||
-                -- If using subtotals or grand_totals, add in extra copies of the raw data,
-                -- but with some or all column values replaced with static strings (Ex: zzzSubtotal)
-                -- so that the aggregations are at the subtotal or grand_total level instead of at the original level of granularity.
-                CASE WHEN (subtotals OR grand_totals) AND length(rows) > 0 THEN 
-                    nq_concat(
-                        ['FROM query_table(['||dq_concat(table_names, ', ')||']) 
-                        SELECT *, 1 as dummy_column
-                        
-                        -- FILTERS
-                        '|| coalesce('WHERE 1=1 AND ' || nq_concat(filters, ' AND '), '')] || 
-                        list_transform(
-                            totals_list(rows, subtotals:=subtotals, grand_totals:=grand_totals),
-                            lambda k: 
-                            'FROM query_table(['||dq_concat(table_names, ', ')||']) 
-                            SELECT * replace(' || k || '), 1 as dummy_column
-
-                            -- FILTERS
-                            '|| coalesce('WHERE 1=1 AND ' || nq_concat(filters, ' AND '), '')
-                        ),
-                        ' 
-                        UNION ALL BY NAME 
-                        ' 
-                    )
-                ELSE '
-                    FROM query_table(['||dq_concat(table_names, ', ')||']) 
-                    SELECT *, 1 as dummy_column
-
-                    -- FILTERS
-                    '|| coalesce('WHERE 1=1 AND ' || nq_concat(filters, ' AND '), '')
-                END ||'
+                ' || pivot_source_sql(table_names, rows, columns, filters, '',
+                    subtotals := subtotals, grand_totals := grand_totals,
+                    column_subtotals := column_subtotals, column_grand_totals := column_grand_totals) || '
             )
-            -- COLUMNS 
-            -- When pivoting, do not use all combinations of values in the columns parameter,
-            -- only use the combinations that actually exist in the data. 
-            -- This is achieved by only pivoting ON one expression (that has all columns concatenated together)
-            -- The values to pivot out must be listed explicitly. They come from column_values
-            -- (see pivot_table_column_values and resolve_column_values).
-            -- The ON expression is parenthesized so that IN is not parsed as part of it.
-            ON ('||dq_concat(columns, ' || ''_'' || ')||') IN ('||sq_concat(column_values, ', ')||')
+            -- COLUMNS
+            -- The values to pivot out must be listed explicitly, in display order (see pivot_column_names)
+            ON __pivot_column IN (' || sq_concat(pivot_column_names(column_values,
+                    column_subtotals := column_subtotals, column_grand_totals := column_grand_totals), ', ') || ')
 
             -- VALUES
             -- If values are passed in, use one or more values as summary metrics
             '|| coalesce('USING '||nq_concat(values, ', '), '')||'
 
             -- ROWS
-            GROUP BY dummy_column'||coalesce(', '||dq_concat(rows, ', '),'') || ' 
+            GROUP BY dummy_column' || coalesce(', ' || nq_concat(row_label_columns(rows), ', '), '') || '
             ORDER BY ALL NULLS FIRST LIMIT 10000000000
-        ) FROM raw_pivot 
-        '|| CASE WHEN (subtotals OR grand_totals) AND length(rows) > 0 THEN 
-            replace_zzz(rows, ['dummy_column'])
-        ELSE ''
-        END
+        )
+        ' || row_labels_select(rows, row_totals := (subtotals OR grand_totals) AND length(rows) > 0) || '
+        FROM raw_pivot'
     )"},
     {DUCKDB_V2_MACRO_FUNCTION_TYPE_SCALAR, "columns_values_axis_rows",
-     {{"table_names", NO_DEFAULT, nullptr}, {"values", NO_DEFAULT, nullptr}, {"rows", NO_DEFAULT, nullptr}, {"columns", NO_DEFAULT, nullptr}, {"filters", NO_DEFAULT, nullptr}, {"values_axis", VARCHAR_DEFAULT, "rows"}, {"subtotals", FALSE_DEFAULT, nullptr}, {"grand_totals", FALSE_DEFAULT, nullptr}, {"column_values", NULL_DEFAULT, nullptr}},
-     R"( 
+     {{"table_names", NO_DEFAULT, nullptr}, {"values", NO_DEFAULT, nullptr}, {"rows", NO_DEFAULT, nullptr}, {"columns", NO_DEFAULT, nullptr}, {"filters", NO_DEFAULT, nullptr}, {"values_axis", VARCHAR_DEFAULT, "rows"}, {"subtotals", FALSE_DEFAULT, nullptr}, {"grand_totals", FALSE_DEFAULT, nullptr}, {"column_values", NULL_DEFAULT, nullptr}, {"column_subtotals", FALSE_DEFAULT, nullptr}, {"column_grand_totals", FALSE_DEFAULT, nullptr}},
+     R"(
         -- If columns are being pivoted outward (the columns parameter is in use), and the values_axis is rows,
         -- use one PIVOT statement per value and stack them using UNION ALL BY NAME.
-        -- The stack of PIVOTs is wrapped in a CTE so that subtotal/grand_total indicators can be renamed to friendly names 
+        -- The stack of PIVOTs is wrapped in a CTE so that subtotal/grand_total indicators can be renamed to friendly names
         -- (without zzz) after having been sorted correctly.
         'WITH raw_pivot AS ( '||
             nq_concat(
                 -- For each value, use a PIVOT statement, then stack each value together with UNION ALL BY NAME
-                list_transform(values, lambda i: 
+                list_transform(values, lambda i:
                     '
                     FROM (
                         PIVOT (
-                            '||
-                            -- If using subtotals or grand_totals, add in extra copies of the raw data,
-                            -- but with some or all column values replaced with static strings (Ex: zzzSubtotal)
-                            -- so that the aggregations are at the subtotal or grand_total level instead of at the original level of granularity.
-                            CASE WHEN (subtotals OR grand_totals) AND length(rows) > 0 THEN 
-                                nq_concat(
-                                    ['FROM query_table(['||dq_concat(table_names, ', ')||']) 
-                                    SELECT *, 1 as dummy_column, '|| sq(i)||' AS value_names 
-
-                                    -- FILTERS
-                                    '|| coalesce('WHERE 1=1 AND ' || nq_concat(filters, ' AND '), '')] || 
-                                    list_transform(
-                                        totals_list(rows, subtotals:=subtotals, grand_totals:=grand_totals),
-                                        lambda k: 
-                                        'FROM query_table(['||dq_concat(table_names, ', ')||']) 
-                                        SELECT * replace(' || k || '), 1 as dummy_column, '|| sq(i) ||' AS value_names 
-
-                                        -- FILTERS
-                                        '|| coalesce('WHERE 1=1 AND ' || nq_concat(filters, ' AND '), '')
-                                    ),
-                                    ' 
-                                    UNION ALL BY NAME 
-                                    '
-                                )
-                            ELSE '
-                                FROM query_table(['||dq_concat(table_names, ', ')||']) 
-                                SELECT *, 1 as dummy_column, '|| sq(i) ||' AS value_names 
-
-                                -- FILTERS
-                                '|| coalesce('WHERE 1=1 AND ' || nq_concat(filters, ' AND '), '')
-                            END ||'
+                            ' || pivot_source_sql(table_names, rows, columns, filters, ', ' || sq(i) || ' AS value_names',
+                                subtotals := subtotals, grand_totals := grand_totals,
+                                column_subtotals := column_subtotals, column_grand_totals := column_grand_totals) || '
                         )
                         -- COLUMNS
-                        -- When pivoting, do not use all combinations of values in the columns parameter,
-                        -- only use the combinations that actually exist in the data. 
-                        -- This is achieved by only pivoting ON one expression (that has all columns concatenated together)
-                        -- The values to pivot out must be listed explicitly (see resolve_column_values).
-                        -- The ON expression is parenthesized so that IN is not parsed as part of it.
-                        ON ('||dq_concat(columns, ' || ''_'' || ')||') IN ('||sq_concat(column_values, ', ')||')
-                        
+                        -- The values to pivot out must be listed explicitly, in display order (see pivot_column_names)
+                        ON __pivot_column IN (' || sq_concat(pivot_column_names(column_values,
+                                column_subtotals := column_subtotals, column_grand_totals := column_grand_totals), ', ') || ')
+
                         -- VALUES
                         -- Each PIVOT will use a single value metric
                         USING '|| nq(i) ||'
 
                         -- ROWS
-                        GROUP BY dummy_column' ||coalesce(', '||dq_concat(rows, ', '),'')||', value_names 
-                    ) 
-                    ' 
+                        GROUP BY dummy_column' || coalesce(', ' || nq_concat(row_label_columns(rows), ', '), '') || ', value_names
+                    )
+                    '
                 ),
                 ' UNION ALL BY NAME '
             ) || '
         ), ordered_pivot AS (FROM raw_pivot ORDER BY ALL NULLS FIRST LIMIT 10000000000)
-        FROM ordered_pivot 
-        '|| CASE WHEN (subtotals OR grand_totals) AND length(rows) > 0 THEN 
-            replace_zzz(rows, ['dummy_column', 'value_names'])
-        ELSE ''
-        END
+        ' || row_labels_select(rows, row_totals := (subtotals OR grand_totals) AND length(rows) > 0) || '
+        FROM ordered_pivot'
     )"},
     {DUCKDB_V2_MACRO_FUNCTION_TYPE_SCALAR, "pivot_table_column_values",
      {{"table_names", NO_DEFAULT, nullptr}, {"columns", NO_DEFAULT, nullptr}, {"filters", NO_DEFAULT, nullptr}},
      R"(
         -- DuckDB MACROs must be a single statement, and to keep the PIVOT statement a single statement also,
         -- we need to already know the names of the columns that are being pivoted out.
-        -- This function returns them as a sorted list, to be stored in a variable before calling pivot_table:
-        --     SET VARIABLE pivot_table_column_values = pivot_table_column_values(['my_table'], ['year'], []);
+        -- This function returns the combinations of values of the columns parameter that exist in the data
+        -- (one list of values per combination, sorted), to be stored in a variable before calling pivot_table:
+        --     SET VARIABLE pivot_table_column_values = pivot_table_column_values(['my_table'], ['year', 'quarter'], []);
         -- pivot_table reads that variable by default (or accepts the list directly with column_values := ...).
         -- Note that this is safe to call with an empty columns list, so calling code can
         -- always set the variable, even if it is not going to be used.
@@ -362,11 +359,8 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
                 '
             FROM query_table(['||dq_concat(table_names, ', ')||'])
             SELECT DISTINCT
-                -- When pivoting, do not use all combinations of values in the columns parameter,
-                -- only use the combinations that actually exist in the data.
-                -- This is achieved by only pivoting ON one expression (that has all columns concatenated together).
-                -- Therefore, we concatenate everything together here with an _ separator.
-                '||coalesce(nq_concat(list_transform(dq_list(columns), lambda i: 'coalesce(' ||i||'::varchar , ''NULL'')'), ' || ''_'' || ')||'', '1')||' AS column_value
+                -- NULLs are named NULL, as in pivot_column_value_sql
+                ['||coalesce(nq_concat(list_transform(dq_list(columns), lambda i: 'coalesce(' ||i||'::varchar, ''NULL'')'), ', '), '''1''')||'] AS column_value
             '|| coalesce('WHERE 1=1 AND ' || nq_concat(filters, ' AND '), '') ||'
             '
             )
@@ -375,52 +369,62 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
     {DUCKDB_V2_MACRO_FUNCTION_TYPE_SCALAR, "resolve_column_values",
      {{"columns", NO_DEFAULT, nullptr}, {"column_values", NULL_DEFAULT, nullptr}},
      R"(
-        -- The values to pivot out: the column_values parameter if passed, otherwise the
+        -- The combinations of column values to pivot out: the column_values parameter if passed, otherwise the
         -- pivot_table_column_values variable. Only needed when the columns parameter is in use.
-        CASE WHEN length(columns) = 0 THEN []::VARCHAR[]
+        CASE WHEN length(columns) = 0 THEN []::VARCHAR[][]
         WHEN coalesce(column_values, getvariable('pivot_table_column_values')) IS NULL THEN
             -- (The list cannot be computed inline: query() does not accept subqueries, so it is computed in a prior statement)
             error('pivot_table: when the columns parameter is in use, the values to pivot out must be known in advance. ' ||
                   'First run: SET VARIABLE pivot_table_column_values = pivot_table_column_values(table_names, columns, filters); ' ||
                   'or pass a list or another variable, such as column_values := $my_values')
-        ELSE coalesce(column_values, getvariable('pivot_table_column_values'))::VARCHAR[]
+        ELSE coalesce(column_values, getvariable('pivot_table_column_values'))::VARCHAR[][]
+        END
+    )"},
+    {DUCKDB_V2_MACRO_FUNCTION_TYPE_SCALAR, "pivot_table_sql",
+     {{"table_names", NO_DEFAULT, nullptr}, {"values", NO_DEFAULT, nullptr}, {"rows", NO_DEFAULT, nullptr}, {"columns", NO_DEFAULT, nullptr}, {"filters", NO_DEFAULT, nullptr}, {"values_axis", VARCHAR_DEFAULT, "columns"}, {"subtotals", FALSE_DEFAULT, nullptr}, {"grand_totals", FALSE_DEFAULT, nullptr}, {"column_values", NULL_DEFAULT, nullptr}, {"column_subtotals", FALSE_DEFAULT, nullptr}, {"column_grand_totals", FALSE_DEFAULT, nullptr}},
+     R"(
+        -- Build the SQL string that pivot_table executes.
+        -- If the columns parameter is populated, a PIVOT statement will be executed.
+        -- If an empty columns parameter is passed, then the statement will be a group by.
+        -- The values_axis describes which axis to put multiple values parameters onto.
+        --    Ex: If values:=['sum(col1)', 'max(col2)'], should we have a separate column for each value or a separate row?
+        -- If columns are passed in, the values axis should be handled differently, so there are 2 cases for the different values_axis parameters
+        CASE WHEN length(columns) = 0 THEN
+            no_columns(table_names, values, rows, filters, values_axis := values_axis, subtotals := subtotals, grand_totals := grand_totals)
+        WHEN values_axis = 'columns' OR length(values) = 0 THEN
+            columns_values_axis_columns(table_names, values, rows, columns, filters, values_axis := 'columns',
+                subtotals := subtotals, grand_totals := grand_totals, column_values := resolve_column_values(columns, column_values),
+                column_subtotals := column_subtotals, column_grand_totals := column_grand_totals)
+        WHEN values_axis = 'rows' THEN
+            columns_values_axis_rows(table_names, values, rows, columns, filters, values_axis := 'rows',
+                subtotals := subtotals, grand_totals := grand_totals, column_values := resolve_column_values(columns, column_values),
+                column_subtotals := column_subtotals, column_grand_totals := column_grand_totals)
         END
     )"},
     {DUCKDB_V2_MACRO_FUNCTION_TYPE_TABLE, "pivot_table",
-     {{"table_names", NO_DEFAULT, nullptr}, {"values", NO_DEFAULT, nullptr}, {"rows", NO_DEFAULT, nullptr}, {"columns", NO_DEFAULT, nullptr}, {"filters", NO_DEFAULT, nullptr}, {"values_axis", VARCHAR_DEFAULT, "columns"}, {"subtotals", FALSE_DEFAULT, nullptr}, {"grand_totals", FALSE_DEFAULT, nullptr}, {"column_values", NULL_DEFAULT, nullptr}},
-     R"( 
-        -- Dynamically build up a SQL string then execute it using the query function.
-        -- If the columns parameter is populated, a PIVOT statement will be executed.
-        -- If an empty columns parameter is passed, then the statement will be a group by.
-        -- The values_axis describes which axis to put multiple values parameters onto. 
-        --    Ex: If values:=['sum(col1)', 'max(col2)'], should we have a separate column for each value or a separate row?
-        -- If columns are passed in, the values axis should be handled differently, so there are 2 cases for the different values_axis parameters
-        -- This function only requires one of these three lists to have at least one element: rows, values, columns. 
-        -- The filters list is optional. 
+     {{"table_names", NO_DEFAULT, nullptr}, {"values", NO_DEFAULT, nullptr}, {"rows", NO_DEFAULT, nullptr}, {"columns", NO_DEFAULT, nullptr}, {"filters", NO_DEFAULT, nullptr}, {"values_axis", VARCHAR_DEFAULT, "columns"}, {"subtotals", FALSE_DEFAULT, nullptr}, {"grand_totals", FALSE_DEFAULT, nullptr}, {"column_values", NULL_DEFAULT, nullptr}, {"column_subtotals", FALSE_DEFAULT, nullptr}, {"column_grand_totals", FALSE_DEFAULT, nullptr}},
+     R"(
+        -- Dynamically build up a SQL string (see pivot_table_sql) then execute it using the query function.
+        -- This function only requires one of these three lists to have at least one element: rows, values, columns.
+        -- The filters list is optional.
+        -- subtotals and grand_totals add totals of the rows parameter (extra rows).
+        -- column_subtotals and column_grand_totals add totals of the columns parameter (extra columns).
+        -- column_values defaults to the pivot_table_column_values variable (see pivot_table_column_values).
         FROM query(
-            CASE WHEN length(columns) = 0 THEN 
-                no_columns(table_names, values, rows, filters, values_axis := values_axis, subtotals := subtotals, grand_totals := grand_totals)
-            WHEN values_axis = 'columns' OR length(values) = 0 THEN 
-                columns_values_axis_columns(table_names, values, rows, columns, filters, values_axis := 'columns', subtotals := subtotals, grand_totals := grand_totals, column_values := resolve_column_values(columns, column_values))
-            WHEN values_axis = 'rows' THEN 
-                columns_values_axis_rows(table_names, values, rows, columns, filters, values_axis := 'rows', subtotals := subtotals, grand_totals := grand_totals, column_values := resolve_column_values(columns, column_values))
-            END
+            pivot_table_sql(table_names, values, rows, columns, filters, values_axis := values_axis,
+                subtotals := subtotals, grand_totals := grand_totals, column_values := column_values,
+                column_subtotals := column_subtotals, column_grand_totals := column_grand_totals)
         )
         SELECT * EXCLUDE (dummy_column)
     )"},
     {DUCKDB_V2_MACRO_FUNCTION_TYPE_TABLE, "pivot_table_show_sql",
-     {{"table_names", NO_DEFAULT, nullptr}, {"values", NO_DEFAULT, nullptr}, {"rows", NO_DEFAULT, nullptr}, {"columns", NO_DEFAULT, nullptr}, {"filters", NO_DEFAULT, nullptr}, {"values_axis", VARCHAR_DEFAULT, "columns"}, {"subtotals", FALSE_DEFAULT, nullptr}, {"grand_totals", FALSE_DEFAULT, nullptr}, {"column_values", NULL_DEFAULT, nullptr}},
-     R"( 
-        -- Show the SQL that pivot_table would have executed. 
+     {{"table_names", NO_DEFAULT, nullptr}, {"values", NO_DEFAULT, nullptr}, {"rows", NO_DEFAULT, nullptr}, {"columns", NO_DEFAULT, nullptr}, {"filters", NO_DEFAULT, nullptr}, {"values_axis", VARCHAR_DEFAULT, "columns"}, {"subtotals", FALSE_DEFAULT, nullptr}, {"grand_totals", FALSE_DEFAULT, nullptr}, {"column_values", NULL_DEFAULT, nullptr}, {"column_subtotals", FALSE_DEFAULT, nullptr}, {"column_grand_totals", FALSE_DEFAULT, nullptr}},
+     R"(
+        -- Show the SQL that pivot_table would have executed.
         -- Useful for debugging or understanding the inner workings of pivot_table.
-        SELECT 
-                CASE WHEN length(columns) = 0 THEN 
-                    no_columns(table_names, values, rows, filters, values_axis := values_axis, subtotals := subtotals, grand_totals := grand_totals)
-                WHEN values_axis = 'columns' OR length(values) = 0 THEN 
-                    columns_values_axis_columns(table_names, values, rows, columns, filters, values_axis := 'columns', subtotals := subtotals, grand_totals := grand_totals, column_values := resolve_column_values(columns, column_values))
-                WHEN values_axis = 'rows' THEN 
-                    columns_values_axis_rows(table_names, values, rows, columns, filters, values_axis := 'rows', subtotals := subtotals, grand_totals := grand_totals, column_values := resolve_column_values(columns, column_values))
-                END AS sql_string
+        SELECT pivot_table_sql(table_names, values, rows, columns, filters, values_axis := values_axis,
+                subtotals := subtotals, grand_totals := grand_totals, column_values := column_values,
+                column_subtotals := column_subtotals, column_grand_totals := column_grand_totals) AS sql_string
     )"},
 };
 // clang-format on
@@ -511,10 +515,10 @@ DUCKDB_EXTENSION_ENTRYPOINT(duckdb_v2_extension_handle extension, duckdb_v2_cont
 	}
 	duckdb_v2_logical_type_handle any_type = nullptr;
 	duckdb_v2_logical_type_handle null_type = nullptr;
-	auto null_type_text = ToStr("VARCHAR[]");
+	auto null_type_text = ToStr("VARCHAR[][]");
 	if (duckdb_v2_factory_create_type_from_id(factory, DUCKDB_V2_LOGICAL_TYPE_ID_ANY, nullptr, nullptr, 0, &any_type,
 	                                          err) == DUCKDB_V2_ERROR_NONE &&
-	    // NULL defaults are only used for lists of values (column_values), so they are typed as VARCHAR[]
+	    // NULL defaults are only used for column_values (lists of combinations of values), typed as VARCHAR[][]
 	    duckdb_v2_factory_create_type_from_text(factory, &null_type_text, &null_type, err) == DUCKDB_V2_ERROR_NONE) {
 		for (const auto &macro : PIVOT_TABLE_MACROS) {
 			if (!RegisterMacro(extension, factory, any_type, null_type, macro, err)) {

@@ -23,11 +23,17 @@ The `pivot_table` function accepts the parameters:
 * rows
 * columns
 * filters
-* subtotals
-* grand_totals
+* subtotals: add a subtotal row for each group of the `rows` parameter (except the innermost)
+* grand_totals: add a grand total row
 * values_axis
-* column_values: the values to pivot out. Defaults to the `pivot_table_column_values` variable.
+* column_values: the combinations of values of the `columns` parameter to pivot out, as a list of lists
+  (Ex: `[['2022', 'Q1'], ['2022', 'Q2']]`). Defaults to the `pivot_table_column_values` variable.
   Pass a list or any other variable instead, for example `column_values := $my_column_values`.
+* column_subtotals: add a subtotal column for each group of the `columns` parameter (except the innermost)
+* column_grand_totals: add a grand total column
+
+All subtotals and grand totals (rows and columns) are aggregated from the raw data, not from other cells,
+so non-additive values such as `avg()`, `count(DISTINCT ...)` or `median()` are correct at every level.
 
 This extension contains many tests, so it is designed to be useful as more than an example, but it is brand new as of 2024-09-16 so please be careful in production!
 
@@ -128,6 +134,41 @@ FROM pivot_table(['business_metrics'],
 Variables are scoped to the connection, so concurrent connections do not interfere with each other's column values.
 Remember to recompute the variable when the data or the `columns` / `filters` parameters change.
 
+### Column subtotals and grand totals
+`column_subtotals` and `column_grand_totals` add total columns the way Excel lays them out: a subtotal column
+(named after its group, Ex: `2022_Total`) follows the last column of each group, and the `Grand Total` column comes last.
+They combine with the row `subtotals` and `grand_totals` (the corner cells are totals in both directions).
+With a single field in the `columns` parameter there are no column subtotals, only the grand total.
+
+```sql
+SET VARIABLE pivot_table_column_values = pivot_table_column_values(['business_metrics'], ['year', 'quarter'], []);
+
+FROM pivot_table(['business_metrics'],
+                 ['sum(revenue)', 'avg(revenue)'],
+                 ['product_line'],
+                 ['year', 'quarter'],
+                 [],
+                 values_axis := 'rows',
+                 grand_totals := true,
+                 column_subtotals := true,
+                 column_grand_totals := true
+                 );
+```
+
+| product_line         | value_names  | 2022_Q1 | 2022_Q2 | 2022_Q3 | 2022_Q4 | 2022_Total | 2023_Q1 | 2023_Q2 | 2023_Q3 | 2023_Q4 | 2023_Total | Grand Total |
+|----------------------|--------------|---------|---------|---------|---------|------------|---------|---------|---------|---------|------------|-------------|
+| Duck Duds            | avg(revenue) | 5.5     | 11      | 16.5    | 22      | 13.75      | 27.5    | 33      | 38.5    | 44      | 35.75      | 24.75       |
+| Duck Duds            | sum(revenue) | 11      | 22      | 33      | 44      | 110        | 55      | 66      | 77      | 88      | 286        | 396         |
+| Waterfowl watercraft | avg(revenue) | 100     | 200     | 300     | 400     | 250        | 500     | 600     | 700     | 800     | 650        | 450         |
+| Waterfowl watercraft | sum(revenue) | 100     | 200     | 300     | 400     | 1000       | 500     | 600     | 700     | 800     | 2600       | 3600        |
+| Grand Total          | avg(revenue) | 37      | 74      | 111     | 148     | 92.5       | 185     | 222     | 259     | 296     | 240.5      | 166.5       |
+| Grand Total          | sum(revenue) | 111     | 222     | 333     | 444     | 1110       | 555     | 666     | 777     | 888     | 2886       | 3996        |
+
+The `Grand Total` average (166.5) is the average of all 24 rows of data, not the average of the averages above it.
+
+A data value equal to `Total` at an inner level of the `columns` parameter would share its name with a subtotal column,
+so avoid that value (or rename it) when using `column_subtotals`.
+
 ## Building
 This extension uses the DuckDB C extension API, so building it does not require building DuckDB.
 Macro registration is part of the V2 C API, which is unstable in DuckDB 2.0: the binary is pinned to
@@ -173,6 +214,12 @@ See above for a more complex example.
 The SQL tests in `./test/sql` run with DuckDB's Python sqllogictest runner, against the DuckDB version in `TARGET_DUCKDB_VERSION`:
 ```sh
 make test_debug
+```
+
+`test/python/verify_totals.py` cross-checks every cell of pivot_table (over 2,000 combinations of rows, columns, values,
+values_axis and all row/column total flags) against plain `GROUP BY` queries on the raw data:
+```sh
+make verify_totals
 ```
 
 ### Installing the deployed binaries
