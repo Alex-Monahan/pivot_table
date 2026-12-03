@@ -27,8 +27,6 @@ endif()
 # Build
 ###
 project(${EXTENSION_NAME} LANGUAGES C CXX)
-set(CMAKE_CXX_STANDARD 11)
-set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 # Create Extension library
 set(EXTENSION_SOURCES

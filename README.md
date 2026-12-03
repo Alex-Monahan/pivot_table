@@ -22,14 +22,18 @@ The `pivot_table` function accepts the parameters:
 * values 
 * rows
 * columns
-* filters
-* values_axis
+* filters: a list of SQL conditions (Ex: `['year = 2023 OR quarter = ''Q1''', 'revenue > 0']`), all of which must hold
+* values_axis: `'columns'` (the default) puts each of several values in its own column, `'rows'` in its own row (named in a `value_names` column)
 * sort: a list of `ORDER BY` expressions for the output rows (Ex: `['product_line desc', '"sum(revenue)" desc']`). See below.
 * subtotals: add a subtotal row for each group of the `rows` parameter (except the innermost)
 * grand_totals: add a grand total row
 * column_values: the combinations of values of the `columns` parameter to pivot out, as a list of lists
-  (Ex: `[['2022', 'Q1'], ['2022', 'Q2']]`). Defaults to the `pivot_table_column_values` variable.
+  (Ex: `[['2022', 'Q1'], ['2022', 'Q2']]`), with one value per field of the `columns` parameter.
+  Values are matched by their text (`::VARCHAR`), so a value must have the type of its column (Ex: `1.0`, not `1`, for a
+  DOUBLE column), and a NULL is `NULL` (not the string `'NULL'`). Defaults to the `pivot_table_column_values` variable.
   Pass a list or any other variable instead, for example `column_values := $my_column_values`.
+  If it is empty (Ex: the filters match no rows), the result has no pivoted-out columns (other than the column grand
+  total, if any), only the `rows` fields (and `value_names`), which is an error if there are neither.
 * column_subtotals: add a subtotal column for each group of the `columns` parameter (except the innermost)
 * column_grand_totals: add a grand total column
 
@@ -167,8 +171,9 @@ FROM pivot_table(['business_metrics'],
 
 The `Grand Total` average (166.5) is the average of all 24 rows of data, not the average of the averages above it.
 
-A data value equal to `Total` at an inner level of the `columns` parameter would share its name with a subtotal column,
-so avoid that value (or rename it) when using `column_subtotals`.
+Pivoted-out columns are named after their values joined with `_` (NULLs are named `NULL`), but they are matched by the
+values themselves, so different values never share a column. If two columns get the same name (Ex: a data value `Total`
+next to a subtotal column, or the values `a_b`, `c` and `a`, `b_c`), DuckDB names the second one with a `_1` suffix.
 
 ### Sorting
 The `sort` parameter takes a list of `ORDER BY` expressions, each optionally followed by `asc` / `desc` and
@@ -180,7 +185,9 @@ The expressions are evaluated against the output of the pivot, so they can refer
 * `value_names`, when `values_axis := 'rows'`
 * any SQL expression over those columns
 
-Rows that tie on every sort expression keep their default order. Like Excel, sorting respects the row totals:
+By default, rows are ordered by the fields of the `rows` parameter, then by `value_names` (ascending, NULLs first),
+with subtotal rows below their group and grand total rows last.
+Rows that tie on every sort expression keep this default order. Like Excel, sorting respects the row totals:
 groups of the `rows` parameter are ordered by their subtotal row and stay together, subtotal rows stay below their group,
 and grand totals stay last. (Without `subtotals`, rows are sorted individually.) With `values_axis := 'rows'`, a group is
 ordered by its first subtotal row in sort order, so lead with `'value_names'` to choose which value orders the groups.
@@ -218,7 +225,8 @@ Macro registration is part of the V2 C API, which is unstable in DuckDB 2.x: the
 `TARGET_DUCKDB_VERSION` (see the `Makefile`) and must be rebuilt for each DuckDB release.
 The build follows the DuckDB version being built in CI (`DUCKDB_VERSION`, set by the extension-ci-tools), so when the
 community extensions repository rebuilds all extensions for a new DuckDB release, this extension is rebuilt for that
-release without any change here (as long as the C API functions it uses are unchanged). Once DuckDB stabilizes them,
+release without any change here (as long as the C API functions it uses are unchanged). A CI build of a DuckDB version
+that is not a release (Ex: a commit of DuckDB's main branch) targets the default version instead, with a warning. Once DuckDB stabilizes them,
 setting `USE_UNSTABLE_C_API=0` produces a single binary that loads in all later DuckDB versions.
 
 ### Build steps
@@ -231,7 +239,8 @@ make debug
 The extension is built to `./build/debug/pivot_table.duckdb_extension` (`make release` builds `./build/release/...`).
 
 To target a different DuckDB release, run the build with `DUCKDB_VERSION` set (Ex: `DUCKDB_VERSION=v2.0.0 make configure release`),
-or change the default `TARGET_DUCKDB_VERSION` in the `Makefile`. The build downloads that release's
+or with `TARGET_DUCKDB_VERSION` set, or change the default `TARGET_DUCKDB_VERSION` in the `Makefile`
+(`test/make/test_target_duckdb_version.sh` checks which version is targeted). The build downloads that release's
 `duckdb_v2.h` and `duckdb_extension_v2.h` into `duckdb_capi/` (`duckdb_capi/DUCKDB_VERSION` records which release they are from),
 and the tests run against the same release.
 
@@ -273,10 +282,12 @@ make verify_totals
 
 `test/python/verify_sort.py` checks the order of the rows for every combination of 0, 1 or 2 fields in the rows, columns and
 values parameters, with 0, 1 and 2 sort expressions (row fields, calculated columns, `value_names` and expressions), both
-values axes and the row and column total flags, against an independent ordering oracle:
+values axes and the row and column total flags, against an independent ordering oracle (as well as the default order
+without sort expressions):
 ```sh
 make verify_sort
 ```
+Both run in CI (`.github/workflows/MainDistributionPipeline.yml`), as does `test/make/test_target_duckdb_version.sh`.
 
 ### Installing the deployed binaries
 To install your extension binaries from S3, you will need to do two things. Firstly, DuckDB should be launched with the

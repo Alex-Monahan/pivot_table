@@ -20,3 +20,30 @@ jobs:
       ci_tools_version: v2.0-cyanoptera
       extension_name: pivot_table
       extra_toolchains: python3
+
+  verify:
+    name: Cross-check against the oracles (${{ matrix.check }})
+    # Once per change: on pull requests, and on pushes to main (a push to a PR branch also triggers pull_request)
+    if: github.event_name != 'push' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        # verify_totals: all row and column totals against plain GROUP BY queries (~4 minutes)
+        # verify_sort: the row order (default and sorted) against the ordering oracle (~23 minutes)
+        check: [verify_totals, verify_sort]
+    env:
+      # Keep in step with duckdb_version above
+      DUCKDB_VERSION: v2.0.1
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+      - name: Check which DuckDB version the build targets
+        if: matrix.check == 'verify_totals'
+        run: test/make/test_target_duckdb_version.sh
+      - name: Build
+        run: make configure debug
+      - name: Run ${{ matrix.check }}
+        run: make ${{ matrix.check }}
