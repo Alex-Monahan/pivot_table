@@ -462,7 +462,9 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
         -- If columns are passed in, the values axis should be handled differently, so there are 2 cases for the different values_axis parameters
         -- The result is then ordered, by the sort parameter if any (see sort_pivot_sql).
         sort_pivot_sql(
-        CASE WHEN length(columns) = 0 THEN
+        CASE WHEN values_axis IS NULL OR values_axis NOT IN ('columns', 'rows') THEN
+            error('pivot_table: values_axis must be ''columns'' or ''rows'', not ' || coalesce(sq(values_axis), 'NULL'))
+        WHEN length(columns) = 0 THEN
             no_columns(table_names, values, rows, filters, values_axis := values_axis, subtotals := subtotals, grand_totals := grand_totals)
         WHEN values_axis = 'columns' OR length(values) = 0 THEN
             columns_values_axis_columns(table_names, values, rows, columns, filters, values_axis := 'columns',

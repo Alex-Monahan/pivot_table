@@ -6767,3 +6767,36 @@ statement error
 FROM pivot_table(['key_data'], ['sum(amt)'], ['r'], ['yr', 'q'], [], column_values := [['2022', 'Q1', 'x']])
 ----
 pivot_table: each entry of column_values (by default the pivot_table_column_values variable) must have one value per field of the columns parameter (2)
+
+### values_axis must be columns or rows
+
+statement ok
+SET VARIABLE pivot_table_column_values = pivot_table_column_values(['my_table'], ['col3'], [])
+
+# A typo, with the columns parameter
+
+statement error
+FROM pivot_table(['my_table'], ['count(*)'], ['col1'], ['col3'], [], values_axis := 'row')
+----
+pivot_table: values_axis must be 'columns' or 'rows'
+
+# and without it (where it used to be ignored)
+
+statement error
+FROM pivot_table(['my_table'], ['count(*)'], ['col1'], [], [], values_axis := 'row')
+----
+pivot_table: values_axis must be 'columns' or 'rows'
+
+# NULL is not a values axis either
+
+statement error
+FROM pivot_table(['my_table'], ['count(*)'], ['col1'], [], [], values_axis := NULL)
+----
+pivot_table: values_axis must be 'columns' or 'rows'
+
+# The valid values still work
+
+query II
+FROM pivot_table(['my_table'], ['count(*)'], [], [], [], values_axis := 'rows')
+----
+count(*)	100
