@@ -44,7 +44,7 @@ SORT_DATA_SQL = '''CREATE TABLE sort_data AS FROM (VALUES
     ('North', 'Cog',   2023, 'Store', 40),
     (NULL,   'Anvil',  2023, 'Web',   12),
     (NULL,   'Cog',    2022, 'Store', 10),
-    ('Zürich', 'Bolt', 2022, 'Web',    3)
+    ('zzzz',  'Bolt',  2022, 'Web',    3)
 ) v(region, product, yr, channel, amt)'''
 
 

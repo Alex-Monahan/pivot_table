@@ -6425,11 +6425,11 @@ SELECT sql_string LIKE '%__pivot_rank%' FROM pivot_table_show_sql(['sort_data'],
 ----
 true
 
-# The default order (without the sort parameter) is computed the same way, with only the default tie-break
-query I
-SELECT sql_string LIKE '%__pivot_rank%' FROM pivot_table_show_sql(['sort_data'], ['sum(amt)'], ['region'], [], [])
+# The default order (without the sort parameter) is a plain ORDER BY, without the ranking that sorting needs
+query II
+SELECT sql_string LIKE '%__pivot_rank%', sql_string LIKE '%ORDER BY __pivot_row_level < 1, "region" ASC NULLS FIRST%' FROM pivot_table_show_sql(['sort_data'], ['sum(amt)'], ['region'], [], [])
 ----
-true
+false	true
 
 # A single row (no row fields and no value_names) is not ordered
 query I
@@ -6931,3 +6931,56 @@ FROM pivot_table(['semicolon_data'], ['sum(amt)'], ['row;name'], [], [], grand_t
 r2	110
 r1	1
 Grand Total	111
+
+### Data values named Subtotal or Grand Total
+
+# Rows are ordered by their level, not by their labels, so data values that read Subtotal or Grand Total are ordered
+# like any other value. (Each total row follows its group; the duplicate-looking rows are a detail row and its subtotal.)
+
+statement ok
+CREATE OR REPLACE TABLE total_label_data AS FROM (VALUES ('Subtotal', 'x', 'k', 1), ('Subtotal', 'Grand Total', 'k', 2), ('A', 'Subtotal', 'k', 4), ('Grand Total', 'y', 'k', 8)) v(r1, r2, c, amt)
+
+# Without the columns parameter
+
+query III
+FROM pivot_table(['total_label_data'], ['sum(amt)'], ['r1', 'r2'], [], [], subtotals := true, grand_totals := true)
+----
+A	Subtotal	4
+A	Subtotal	4
+Grand Total	y	8
+Grand Total	Subtotal	8
+Subtotal	Grand Total	2
+Subtotal	x	1
+Subtotal	Subtotal	3
+Grand Total	Grand Total	15
+
+statement ok
+SET VARIABLE pivot_table_column_values = pivot_table_column_values(['total_label_data'], ['c'], [])
+
+# With the columns parameter
+
+query III
+FROM pivot_table(['total_label_data'], ['sum(amt)'], ['r1', 'r2'], ['c'], [], subtotals := true, grand_totals := true)
+----
+A	Subtotal	4
+A	Subtotal	4
+Grand Total	y	8
+Grand Total	Subtotal	8
+Subtotal	Grand Total	2
+Subtotal	x	1
+Subtotal	Subtotal	3
+Grand Total	Grand Total	15
+
+# Sorted by the value: groups by their subtotal, the grand total last
+
+query III
+FROM pivot_table(['total_label_data'], ['sum(amt)'], ['r1', 'r2'], ['c'], [], subtotals := true, grand_totals := true, sort := ['k desc'])
+----
+Grand Total	y	8
+Grand Total	Subtotal	8
+A	Subtotal	4
+A	Subtotal	4
+Subtotal	Grand Total	2
+Subtotal	x	1
+Subtotal	Subtotal	3
+Grand Total	Grand Total	15

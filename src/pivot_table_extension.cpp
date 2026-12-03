@@ -373,7 +373,9 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
         -- Order the output of a pivot (pivot_sql), optionally by the sort parameter: a list of ORDER BY expressions, such as
         -- 'product_line desc' or '"2022_Q1" + "2022_Q2" desc nulls first'. The expressions are evaluated against the
         -- output columns of the pivot (the row fields, value_names, and the value or pivoted-out columns by their output names).
-        -- Without sort expressions, this is the default order: by the row fields, then value_names (ascending, NULLs first).
+        -- Without sort expressions, this is the default order: by the row fields, then value_names (ascending, NULLs first),
+        -- with subtotal rows below their group and grand total rows last. It is a plain ORDER BY: a row field's position
+        -- (__pivot_row_level < i is true for the subtotal or grand total rows that total that field) comes before its value.
         -- pivot_sql is returned unchanged if there is no sort and it has a single row (no row fields and no value_names).
         --
         -- Like Excel, the order respects the row subtotals and grand totals:
@@ -384,6 +386,13 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
         --     subtotal rows stay below their group, and grand total rows stay last
         --   * without subtotals there are no groups, so the detail rows are simply sorted (above any grand total rows)
         CASE WHEN coalesce(length(sort), 0) = 0 AND length(rows) = 0 AND NOT value_names THEN pivot_sql
+        WHEN coalesce(length(sort), 0) = 0 THEN
+            'FROM (
+                ' || pivot_sql || '
+            )
+            ORDER BY ' || sql_concat(
+                list_transform(rows, lambda r, i: '__pivot_row_level < ' || i || ', ' || dq(r) || ' ASC NULLS FIRST')
+                || CASE WHEN value_names THEN ['value_names ASC NULLS FIRST'] ELSE [] END, ', ')
         ELSE
             'WITH __pivot_output AS (
                 ' || pivot_sql || '
