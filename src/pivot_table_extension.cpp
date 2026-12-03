@@ -251,8 +251,9 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
                 lambda key:
                     '[' || array_to_string(list_transform(key, lambda x: coalesce(sq(x), 'NULL')), ', ') || ']::VARCHAR[] AS ' ||
                     dq(CASE WHEN length(key) = 0 THEN 'Grand Total'
-                        ELSE array_to_string(list_transform(key, lambda x: coalesce(x, 'NULL')), '_')
-                            || CASE WHEN length(key) < length(columns) THEN '_Total' ELSE '' END
+                        -- (An empty name is not a valid identifier: name it '', as DuckDB does for an empty value)
+                        ELSE coalesce(nullif(array_to_string(list_transform(key, lambda x: coalesce(x, 'NULL')), '_')
+                            || CASE WHEN length(key) < length(columns) THEN '_Total' ELSE '' END, ''), '''''')
                         END)
             ), ', '), ''),
             error('pivot_table: there are no values of the columns parameter to pivot out, because column_values ' ||
@@ -415,8 +416,9 @@ const PivotTableMacro PIVOT_TABLE_MACROS[] = {
         -- Note that this is safe to call with an empty columns list, so calling code can
         -- always set the variable, even if it is not going to be used.
         (
-            -- (Sorted by the column names, Ex: 2022_Q1, with NULLs named NULL; a NULL follows the string NULL)
-            SELECT coalesce(list(column_value ORDER BY list_transform(column_value, lambda x: coalesce(x, 'NULL')), column_value), [])
+            -- (Sorted by the column names, Ex: 2022_Q1, with NULLs named NULL. Each value is compared on its own, and a
+            -- NULL follows the string NULL, so that the combinations of each subtotal group stay together.)
+            SELECT coalesce(list(column_value ORDER BY list_transform(column_value, lambda x: {'name': coalesce(x, 'NULL'), 'is_null': x IS NULL})), [])
             FROM query(
                 '
             FROM query_table(['||dq_concat(table_names, ', ')||'])

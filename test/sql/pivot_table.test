@@ -6847,3 +6847,51 @@ query I
 SELECT sql_string LIKE '%-- by length' || chr(10) || '%' FROM pivot_table_show_sql(['sort_data'], ['sum(amt)'], ['region'], [], [], sort := ['length(region) -- by length'])
 ----
 true
+
+### Column values: NULL next to the string NULL with subtotals, and the empty string
+
+statement ok
+CREATE OR REPLACE TABLE null_name_data AS FROM (VALUES ('NULL', 'x', 1), (NULL, 'x', 10), ('NULL', 'y', 100), (NULL, 'y', 1000)) v(c1, c2, amt)
+
+statement ok
+SET VARIABLE pivot_table_column_values = pivot_table_column_values(['null_name_data'], ['c1', 'c2'], [])
+
+# Each subtotal group (the string NULL, then NULL) stays together
+
+query III
+SELECT x[1] IS NULL AS c1_is_null, x[1] AS c1, x[2] AS c2 FROM unnest(getvariable('pivot_table_column_values')) t(x)
+----
+false	NULL	x
+false	NULL	y
+true	NULL	x
+true	NULL	y
+
+# so each gets one subtotal column
+
+query IIIIIII
+FROM pivot_table(['null_name_data'], ['sum(amt)'], [], ['c1', 'c2'], [], column_subtotals := true, column_grand_totals := true)
+----
+1	100	101	10	1000	1010	1111
+
+# also with values on rows
+
+query IIIIIIII
+FROM pivot_table(['null_name_data'], ['sum(amt)'], ['c2'], ['c1', 'c2'], [], values_axis := 'rows', column_subtotals := true)
+----
+x	sum(amt)	1	NULL	1	10	NULL	10
+y	sum(amt)	NULL	100	100	NULL	1000	1000
+
+# An empty string value
+
+statement ok
+CREATE OR REPLACE TABLE empty_value_data AS FROM (VALUES ('', 1), ('a', 2)) v(c1, amt)
+
+statement ok
+SET VARIABLE pivot_table_column_values = pivot_table_column_values(['empty_value_data'], ['c1'], [])
+
+# is pivoted out as a column named '' (as DuckDB names it)
+
+query II
+FROM pivot_table(['empty_value_data'], ['sum(amt)'], [], ['c1'], [])
+----
+1	2

@@ -29,7 +29,8 @@ The `pivot_table` function accepts the parameters:
 * grand_totals: add a grand total row
 * column_values: the combinations of values of the `columns` parameter to pivot out, as a list of lists
   (Ex: `[['2022', 'Q1'], ['2022', 'Q2']]`), with one value per field of the `columns` parameter.
-  Defaults to the `pivot_table_column_values` variable.
+  Values are matched by their text (`::VARCHAR`), so a value must have the type of its column (Ex: `1.0`, not `1`, for a
+  DOUBLE column), and a NULL is `NULL` (not the string `'NULL'`). Defaults to the `pivot_table_column_values` variable.
   Pass a list or any other variable instead, for example `column_values := $my_column_values`.
 * column_subtotals: add a subtotal column for each group of the `columns` parameter (except the innermost)
 * column_grand_totals: add a grand total column
